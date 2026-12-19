@@ -1,0 +1,28 @@
+Ohmydsh 0.5.0
+Copyright (c) 2026 Ohmydsh contributors
+MIT License — see LICENSE.
+
+Oh My Pi v19.8.2 (MIT)
+https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00
+Copyright (c) 2025 Mario Zechner
+Copyright (c) 2025-2026 Can Bölük
+Copyright (c) 2026 Stencil Labs, Inc.
+
+The adapter includes source-matching fragments for Oh My Pi's agent loop,
+command dispatch, JavaScript bridge and child revival. See LICENSE for the
+MIT terms and UPSTREAM.md for the exact versions and in-memory changes.
+
+Oh My Pi's SDK and native components are installed separately. Neither this
+repository nor the adapter tarball bundles their code, third-party assets,
+or dependency tree. See the packages' own licenses, including:
+  @oh-my-pi/pi-coding-agent/THIRD-PARTY-NOTICES.txt
+  @oh-my-pi/pi-natives/THIRD-PARTY-NOTICES.txt
+
+From packages/ai/LICENSE (this adapter does not provide this sign-in):
+Notice for forks: the Google AI Ultra plan sign-in (`google-ai-ultra`) uses a
+Google OAuth client approved for omp alone. Forks and redistributions must
+register their own Google OAuth client and replace omp's client ID and secret
+(packages/ai/src/registry/oauth/google-ai-ultra.ts); they may not use omp's.
+
+DeepSeek Harness is a separately supplied host. No host code, binaries,
+credentials or rights to third-party brands are supplied by this project.

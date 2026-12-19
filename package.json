@@ -1,0 +1,26 @@
+{
+  "name": "ohmydsh",
+  "version": "0.5.0",
+  "description": "Oh My Pi 的 DeepSeek Harness 原生运行时适配器",
+  "license": "MIT",
+  "private": true,
+  "repository": { "type": "git", "url": "git+https://github.com/LanS10t/Ohmydsh.git" },
+  "type": "module",
+  "main": "./src/plugin.mjs",
+  "dsh": { "bundle": { "patch": "./profiles/headless.yml" } },
+  "files": ["src", "profiles", "LICENSE", "NOTICE", "UPSTREAM.md", "MATRIX.md", "npm-shrinkwrap.json"],
+  "engines": { "node": ">=22", "bun": ">=1.4.4" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:host": "node test/host.mjs",
+    "test:journey": "node test/host.mjs --journey",
+    "test:tools": "node test/host.mjs --tools"
+  },
+  "dependencies": {
+    "@oh-my-pi/pi-agent-core": "19.8.2",
+    "@oh-my-pi/pi-ai": "19.8.2",
+    "@oh-my-pi/pi-coding-agent": "19.8.2",
+    "@oh-my-pi/pi-utils": "19.8.2"
+  }
+}

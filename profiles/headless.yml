@@ -1,0 +1,22 @@
+# Headless has no preset mount. Preserve the base defaults on other hosts;
+# their selected provider AND the Agent's mounted preset own each step.
+- id: agent-default-model
+  config:
+    provider: !!js "ctx.get('profileContext')?.name === 'headless' ? 'ohmydsh' : 'deepseek-official'"
+    model: !!js "ctx.get('profileContext')?.name === 'headless' ? 'omp' : 'deepseek-flash'"
+- id: session-title-llm
+  disabled: !!js "['headless','sdk','sdk-preset'].includes(ctx.get('profileContext')?.name)"
+- id: llm-retry
+  disabled: !!js "ctx.get('profileContext')?.name === 'headless'"
+- insert:
+    - id: ohmydsh
+      name: ohmydsh
+    - id: preset-ohmydsh
+      name: '@deepseek-ai/dsh-agent-preset'
+      disabled: !!js "['headless','sdk'].includes(ctx.get('profileContext')?.name)"
+      config:
+        id: ohmydsh
+        name: Ohmydsh
+        description: 请另选「Oh My Pi」分组下的模型（显示名由配置决定），输入 /omp-help 查看用法。
+        order: 72
+        plugins: []

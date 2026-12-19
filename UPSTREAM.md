@@ -1,0 +1,19 @@
+# 复用、版本与许可
+
+- 对应 [can1357/oh-my-pi v19.8.2](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.2)，固定提交 [`e3b95344b3f24c7bbe42c9e482b05419cd337a00`](https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00)。[npm 官方元数据](https://registry.npmjs.org/@oh-my-pi%2fpi-coding-agent/19.8.2) 的 `repository.directory` 为 `packages/coding-agent`。
+- [主包 tarball](https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.8.2.tgz) integrity `sha512-a+flErXLkyirp+LaIYTQQEPGjrHcEs6JYSQA0pAqT74yhGfw5XKTv8E3kVN6ab/HXowsEPt6eF5JXKWj12Z78g==`。SDK、`pi-ai`、`pi-agent-core`、`pi-utils` 精确固定到 19.8.2；npm 开发安装用 `npm-shrinkwrap.json` 锁定递归依赖及完整性。DSH 调用自己的 pnpm，解析结果以独立 profile 的 `pnpm-lock.yaml` 为准，pnpm 不保证沿用 npm shrinkwrap。不要把安装包当作离线依赖全集。
+- npm 和 Git 版本的 [`packages/agent/src/agent-loop.ts`](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/agent/src/agent-loop.ts#L4000) 统一 LF 的 SHA-256 同为 `4a435b876766a14c00e0e3193780cc1dd4422650646bb70961eef3e49b8af1ce`。只在当前 Bun 进程加载时改写该文件的唯一 `rawResult = await tool.execute(` 调用边界。哈希变化、锚点不唯一、加载钩子未执行均停止。升级时复核整个执行图，包括推测启动、子代理、工具内部的嵌套调用和取消，更新四个依赖与哈希后重跑对照，不要直接忽略校验。
+- 0.2.0 增加相同加载期校验：[挂载命令](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/coding-agent/src/tools/tool-commands.ts#L542) `a52d2c849073f750193b6468c2e21ce82f7ad1c603cf9340aad23c2618237383`，[JS 工具桥](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/coding-agent/src/eval/js/tool-bridge.ts#L435) `c2be97fbbf721e38806b900c4b327e9e872ed034dce6e4346bb621f81b187dc2`。两处执行前均以通过上游校验的参数独立进入 DSH 管线；不修改已安装的上游文件。
+- npm `@oh-my-pi/omp-stats@19.8.2` 的 `src/embedded-client.generated.txt` 是零字节。在一次临时安装中该资源缺失，导致 SDK 导入失败；仅当此资源缺失且导入者为 `omp-stats/src/server.ts` 时，加载钩子返回发布包相同的空字符串（[上游空归档语义](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/stats/src/embedded-client.ts)），不覆盖正常资源或修改安装目录。
+- OMP [MIT 原文](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/LICENSE) 的版权、授权与免责声明保留在 `LICENSE`。npm 依赖独立安装，不二次分发依赖树；第三方条款以各包内 LICENSE / NOTICE 为准，包括 `@oh-my-pi/pi-natives/THIRD-PARTY-NOTICES.txt`。
+- 四个直接依赖使用 MIT。`pi-ai` 的 [附加声明](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/ai/LICENSE) 见 [NOTICE](NOTICE)：不得复用 OMP 专属的 Google AI Ultra OAuth 客户端。本适配器不提供该登录功能。请勿将本插件的 MIT 许可套用到整个依赖树；若另行分发依赖，请检查各自许可、[CLI 声明](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/coding-agent/THIRD-PARTY-NOTICES.txt) 和 [原生组件声明](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/natives/THIRD-PARTY-NOTICES.txt)。
+- DeepSeek Harness Desktop 及其 CLI 为用户自行安装的宿主。适配器调用宿主服务，不包含宿主源代码、安装包或其他预设。早期版本在 Windows x64 的 CLI `0.3.0-rc.3` 验证。
+- 0.5.0 目标为 Windows x64 随附 CLI `0.3.0-rc.4`，实际安装测试使用隔离 headless / sdk。参照 [OMP main.ts 的冷唤醒设置](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/coding-agent/src/main.ts#L2542)，使用原 `AgentLifecycleManager`、`createPersistedSubagentReviverFactory`。仅 Bun 加载期约束上游 [task/persisted-revive.ts](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/coding-agent/src/task/persisted-revive.ts) 的扩展发现与 MCP，统一 LF 的 SHA256 固定为 `bd7a506b289a6ee2b8e54ee891e5c4d7b08fc2283ff1e3a3eb385703530fa006`；哈希、锚点或钩子不匹配即停止，不改上游安装文件。
+- 0.2.0 另查 `dsh-tools` 的 `setHosts`、`ToolExecutionPipeline`、`dsh-user-questions`、`dsh-commands`、`dsh-sdk-app`、`dsh-sdk-jsonrpc-server`；实际运行 `dsh sdk` 收发 `initialize`、`session/prompt`、`session/wait`、`approval/request`、`user-question/ask`、`shutdown`。
+
+复核：
+
+```sh
+git ls-remote https://github.com/can1357/oh-my-pi.git HEAD refs/tags/v19.8.2
+npm view @oh-my-pi/pi-coding-agent@19.8.2 version repository license dist.integrity --registry=https://registry.npmjs.org/
+```
