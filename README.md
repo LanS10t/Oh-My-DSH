@@ -1,12 +1,6 @@
 # Ohmydsh
 
-把 Oh My Pi 19.8.2 接进 **DeepSeek Harness**（DSH），让你不用离开 DSH，就能多一套顺手的干活方式。
-
-举个平时用得上的例子：你刚接手一个不太熟的项目，想同时弄清三件事——怎么安装、怎么测试、配置放哪。普通单线对话翻来翻去，无关内容很快就会把上下文塞满。装上 Ohmydsh 后，你可以让它把问题拆成几个互不干扰的小任务，分头查完不串上下文，再给你一份汇总；聊长了也能直接压一压对话继续往下走，不用从头再来。
-
-没用过 Oh My Pi 也没关系，一句话理解：**干活的帮手换成了更适合查代码、拆任务和管长对话的那一套，但规矩还是你原来的规矩**——能不能读写文件、要不要你点同意、会话存在哪，依然由 DSH 管。它不替换你现有的 DSH，也不会读取你本机原有的 Oh My Pi 密钥或历史。
-
-当前版本 `0.5.0`，[MIT 许可](LICENSE)，仓库只放源码（`private: true` 只用于防误发到 npm，不影响本地打包安装）。
+本项目是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的 **DeepSeek Harness（DSH）原生插件版**，非官方独立适配，不重写上游代码。它通过 DSH 的 LLM 与预设注册表接入宿主，在 DSH 托管的 Bun 子进程（受限模式下经 DSH 沙箱启动）中运行上游 SDK，并在加载期拦截工具边界，将工具调用交由 DSH 工具管线与权限审批处理，由宿主转发交互问答。
 
 > **安全提醒**：处理敏感项目或切换供应商/身份时，新开终端，换全新的 `DSH_HOME` 和独立工作区，安装后**新建会话**，不要传旧 ID。同一 `DSH_HOME` 下即使换了 profile，宿主历史依然共享，不算安全边界。
 
@@ -69,7 +63,7 @@ $env:OHMYDSH_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host '模�
 
 ### 3. 跑第一个任务
 
-切到可信项目根目录，先用只读模式试一次（也可改成让它拆子任务分头查安装、测试和配置位置再汇总）：
+切到可信项目根目录，先用只读模式试一次：
 
 ```powershell
 & $dsh headless --permission-mode read-only '读取 README.md，列出安装和测试命令，标注来源行号。'
@@ -94,7 +88,7 @@ Remove-Item Env:OHMYDSH_API_KEY -ErrorAction SilentlyContinue
 - **权限与审批**：受限模式下整个 Bun 引擎跑在 DSH 沙箱里，启动失败不降级。直接调用、挂载命令和 JS `tool.*` 分别按实际工具名进 DSH 管线（Windows 下 `bash` 另过 `pwsh`，`todo` 另过 `todo_write`，`write agent://...` 另过 `task`）；不注册 `ohmydsh_execute`。额外审批设 `$env:OHMYDSH_APPROVAL='["*"]'`，`headless` 无交互审批人默认拒绝。被拒或被阻止返回非零和 `OHMYDSH_DENIED`；执行后拦截不能撤回已落盘的写入。
 - **隔离边界**：Windows ACL 只是部分文件写隔离，不是网络、读取或任意代码隔离。实测同一 `DSH_HOME` 下若目标 profile 未加载 Ohmydsh，显式续接旧 ID 会把历史文字发给其他供应商。项目扩展、MCP 和 LSP 默认关闭，仅在审查后设 `$env:OHMYDSH_TRUSTED='true'`。
 - **已知限制**：不是 Oh My Pi TUI 的 1:1 复刻，无 ACP/RPC、市场、登录向导或音视频解码；当前 Windows x64 受限 Bun 下需输出管道的子进程（如 `debug` 的 DAP 和 `lsp`）报 `EPERM`，勿改 ACL 或升权绕过。`0.5.0` 未实测真实模型质量、Desktop GUI 或真实云账户，详见 [MATRIX.md](MATRIX.md)。
-- **许可与上游**：本项目为 [MIT 许可](LICENSE)，DSH 需另行安装。Oh My Pi 的 SDK 和原生组件独立安装，不由本仓库分发依赖树，也不含 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。详情见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
+- **许可与上游**：本项目当前版本 `0.5.0`，采用 [MIT 许可](LICENSE)，仓库只放源码（`private: true` 仅用于防误发到 npm，不影响本地打包安装）；DSH 需另行安装。Oh My Pi 的 SDK 和原生组件独立安装，不由本仓库分发依赖树，也不含 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。详情见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
 
 ---
 
