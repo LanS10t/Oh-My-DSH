@@ -1,10 +1,10 @@
 {
   "name": "ohmydsh",
   "version": "0.5.0",
-  "description": "Oh My Pi 的 DeepSeek Harness 原生运行时适配器",
+  "description": "Oh-My-DSH：在 DeepSeek Harness 托管的 Bun 子进程中运行 Oh My Pi SDK 主会话",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
-  "repository": { "type": "git", "url": "git+https://github.com/LanS10t/Ohmydsh.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/LanS10t/Oh-My-DSH.git" },
   "type": "module",
   "main": "./src/plugin.mjs",
   "dsh": { "bundle": { "patch": "./profiles/headless.yml" } },

@@ -1,6 +1,8 @@
-# Ohmydsh
+# Oh-My-DSH
 
-本项目是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的 **DeepSeek Harness（DSH）原生插件版**，非官方独立适配，不重写上游代码。它通过 DSH 的 LLM 与预设注册表接入宿主，在 DSH 托管的 Bun 子进程（受限模式下经 DSH 沙箱启动）中运行上游 SDK，并在加载期拦截工具边界，将工具调用交由 DSH 工具管线与权限审批处理，由宿主转发交互问答。
+Oh-My-DSH 是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的非官方 DeepSeek Harness（DSH）插件。它在 DSH 托管的 Bun 子进程中直接运行 Oh My Pi SDK 主会话，不把任务委派给 `omp` CLI。受限模式由 DSH 沙箱启动；工具调用经 DSH 权限检查并按配置审批，交互问答由宿主转发。
+
+**已有用户**：原 Ohmydsh 的包名、预设 ID 和 provider ID 仍为 `ohmydsh`。无需更改 `ohmydsh/omp` 路由、`OHMYDSH_*` 环境变量、`/omp-*` 命令或迁移会话目录。Web 预设和模型分组现在显示为 **Oh-My-DSH**。
 
 > **安全提醒**：处理敏感项目或切换供应商/身份时，新开终端，换全新的 `DSH_HOME` 和独立工作区，安装后**新建会话**，不要传旧 ID。同一 `DSH_HOME` 下即使换了 profile，宿主历史依然共享，不算安全边界。
 
@@ -12,12 +14,12 @@
 
 ## 最短上手路径（Windows PowerShell）
 
-### 准备安装包（无需 DSH 或模型密钥）
+### 可选：构建本地安装包（从 GitHub 直装可跳过）
 
 ```powershell
-git clone https://github.com/LanS10t/Ohmydsh.git
+git clone https://github.com/LanS10t/Oh-My-DSH.git
 if ($LASTEXITCODE) { throw '克隆失败' }
-Set-Location .\Ohmydsh -ErrorAction Stop
+Set-Location .\Oh-My-DSH -ErrorAction Stop
 npm.cmd ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/
 if ($LASTEXITCODE) { throw '依赖安装失败' }
 npm.cmd test
@@ -31,23 +33,22 @@ Set-Location .\dist -ErrorAction Stop
 
 ### 1. 安装到隔离环境并体检（无需模型密钥）
 
-若 `dsh.cmd` 不在 PATH 里，按提示输入其绝对路径。记下打印出的 `DSH_HOME`，之后续接和卸载都要用同一目录。
+默认从 GitHub 直装。若使用上一步的本地包，将 `$pkg` 赋值行替换为 `$pkg = (Resolve-Path '.\ohmydsh-0.5.0.tgz').Path`，用 `Get-FileHash $pkg -Algorithm SHA256` 核对摘要。若 `dsh.cmd` 不在 PATH 里，按提示输入其绝对路径。记下打印出的 `DSH_HOME`，之后续接和卸载都要用同一目录。
 
 ```powershell
 $dsh = (Get-Command dsh.cmd -ErrorAction SilentlyContinue).Source
 if (!$dsh) { $dsh = Read-Host 'Desktop 安装目录下 resources\runtime\cli\bin\dsh.cmd 的绝对路径' }
 if (!(Test-Path -LiteralPath $dsh -PathType Leaf)) { throw '未找到 dsh.cmd' }
 $env:DSH_CLI = (Resolve-Path -LiteralPath $dsh).Path
-$env:DSH_HOME = Join-Path $env:LOCALAPPDATA ('Ohmydsh-' + [guid]::NewGuid())
+$env:DSH_HOME = Join-Path $env:LOCALAPPDATA ('Oh-My-DSH-' + [guid]::NewGuid())
 $env:DSH_HOME
-$pkg = (Resolve-Path '.\ohmydsh-0.5.0.tgz').Path
-Get-FileHash $pkg -Algorithm SHA256
+$pkg = 'github:LanS10t/Oh-My-DSH'
 & $dsh plugin --profile headless add $pkg --registry=https://registry.npmjs.org/ --ignore-scripts
 if ($LASTEXITCODE) { throw '安装失败，请检查网络或参阅文末离线安装' }
 & $dsh headless /omp-status
 ```
 
-看到 `Ohmydsh 0.5.0 · 已加载 · Oh My Pi 19.8.2`、**Bun 版本**和 **`沙箱、工作区和 OMP SDK 检查通过`** 即为正常；此时提示缺模型和密钥属于预期行为。找不到 Bun 时，把 `$env:OHMYDSH_BUN` 设为可信 `bun.exe` 的绝对路径（不是 `.cmd`）。终端变量不会自动传给已运行的 Desktop 实例。
+看到 `Oh-My-DSH 0.5.0 · 已加载 · Oh My Pi 19.8.2`、**Bun 版本**和 **`沙箱、工作区和 OMP SDK 检查通过`** 即为正常；此时提示缺模型和密钥属于预期行为。找不到 Bun 时，把 `$env:OHMYDSH_BUN` 设为可信 `bun.exe` 的绝对路径（不是 `.cmd`）。终端变量不会自动传给已运行的 Desktop 实例。
 
 ### 2. 配置模型和密钥
 
@@ -86,10 +87,10 @@ Remove-Item Env:OHMYDSH_API_KEY -ErrorAction SilentlyContinue
 ## 安全、限制与许可
 
 - **权限与审批**：受限模式下整个 Bun 引擎跑在 DSH 沙箱里，启动失败不降级。直接调用、挂载命令和 JS `tool.*` 分别按实际工具名进 DSH 管线（Windows 下 `bash` 另过 `pwsh`，`todo` 另过 `todo_write`，`write agent://...` 另过 `task`）；不注册 `ohmydsh_execute`。额外审批设 `$env:OHMYDSH_APPROVAL='["*"]'`，`headless` 无交互审批人默认拒绝。被拒或被阻止返回非零和 `OHMYDSH_DENIED`；执行后拦截不能撤回已落盘的写入。
-- **隔离边界**：Windows ACL 只是部分文件写隔离，不是网络、读取或任意代码隔离。实测同一 `DSH_HOME` 下若目标 profile 未加载 Ohmydsh，显式续接旧 ID 会把历史文字发给其他供应商。项目扩展、MCP 和 LSP 默认关闭，仅在审查后设 `$env:OHMYDSH_TRUSTED='true'`。
+- **隔离边界**：Windows ACL 只是部分文件写隔离，不是网络、读取或任意代码隔离。实测同一 `DSH_HOME` 下若目标 profile 未加载 Oh-My-DSH，显式续接旧 ID 会把历史文字发给其他供应商。项目扩展、MCP 和 LSP 默认关闭，仅在审查后设 `$env:OHMYDSH_TRUSTED='true'`。
 - **已知限制**：不是 Oh My Pi TUI 的 1:1 复刻，无 ACP/RPC、市场、登录向导或音视频解码；当前 Windows x64 受限 Bun 下需输出管道的子进程（如 `debug` 的 DAP 和 `lsp`）报 `EPERM`，勿改 ACL 或升权绕过。`0.5.0` 未实测真实模型质量、Desktop GUI 或真实云账户，详见 [MATRIX.md](MATRIX.md)。
-- **自有部分**：本版中 LanS10t 拥有版权或获准重新授权的 Ohmydsh 原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（`LicenseRef-MITNC-1.0`）。这是源码可见许可，不是普通 MIT，也不是 OSI 认可的开源许可。第 2 条排除 Anthropic 等指定主体，不禁止独立用户为自己的非 Anthropic 目的选择工具或服务。
-- **既有授权与上游**：此前按 MIT 分发的副本（包括[变更前的源码](https://github.com/LanS10t/Ohmydsh/tree/b970ef0af4f682d3606f7c1994536905fea2634b)）仍按 MIT 授权。插件中用于匹配 Oh My Pi 四个模块的上游源码片段仍适用 [MIT 原文及版权声明](LICENSE-MIT)，其他第三方内容沿用各自许可。详见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
+- **自有部分**：本版中 LanS10t 拥有版权或获准重新授权的 Oh-My-DSH 原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（`LicenseRef-MITNC-1.0`）。这是源码可见许可，不是普通 MIT，也不是 OSI 认可的开源许可。第 2 条排除 Anthropic 等指定主体，不禁止独立用户为自己的非 Anthropic 目的选择工具或服务。
+- **既有授权与上游**：此前按 MIT 分发的副本（包括[变更前的源码](https://github.com/LanS10t/Oh-My-DSH/tree/b970ef0af4f682d3606f7c1994536905fea2634b)）仍按 MIT 授权。插件中用于匹配 Oh My Pi 四个模块的上游源码片段仍适用 [MIT 原文及版权声明](LICENSE-MIT)，其他第三方内容沿用各自许可。详见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
 - **分发**：`private: true` 仅用于防误发到 npm，不影响本地打包安装。DSH、Oh My Pi SDK 和原生组件独立安装，不随包分发依赖树或 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。
 
 ---
@@ -100,11 +101,11 @@ Remove-Item Env:OHMYDSH_API_KEY -ErrorAction SilentlyContinue
 四个直接依赖（`pi-agent-core`、`pi-ai`、`pi-coding-agent`、`pi-utils`）锁定 `19.8.2`，`npm-shrinkwrap.json` 共 67 项（Windows x64 本机安装 62 项，含 `@oh-my-pi/pi-natives-win32-x64@19.8.2`）。`ERR_PNPM_NO_OFFLINE_META` 表示 pnpm 缺元数据；npm 与 pnpm 缓存不能互换，勿给裸 `.tgz` 加 `--offline`。
 
 - **内网镜像**：把安装命令里的 `--registry` 换成批准的 npm 镜像。
-- **完全断网**：先在同平台、同架构、同 npm 主版本的受控准备机（临时独立用户环境与全新空 `--cache`，不复制个人 `.npmrc`）校验摘要并解包，按下方脚本做前缀检查后，**仅此一步**去掉 `--offline` 运行 `npm.cmd --prefix $bundle ci --cache $cache --ignore-scripts --no-audit --no-fund`（按需加 `--registry`）。再用第二份全新解包目录和同一缓存走下方离线步骤核验。目标机装好后**不要移动或删除** `package` 目录：
+- **完全断网**：此处 `$pkg` 须为上面构建的本地 `.tgz` 绝对路径。先在同平台、同架构、同 npm 主版本的受控准备机（临时独立用户环境与全新空 `--cache`，不复制个人 `.npmrc`）校验摘要并解包，按下方脚本做前缀检查后，**仅此一步**去掉 `--offline` 运行 `npm.cmd --prefix $bundle ci --cache $cache --ignore-scripts --no-audit --no-fund`（按需加 `--registry`）。再用第二份全新解包目录和同一缓存走下方离线步骤核验。目标机装好后**不要移动或删除** `package` 目录：
 
 ```powershell
 $cache = Read-Host '预置专用 npm 缓存的绝对路径'
-$stage = Join-Path $env:LOCALAPPDATA ('Ohmydsh-Offline-' + [guid]::NewGuid())
+$stage = Join-Path $env:LOCALAPPDATA ('Oh-My-DSH-Offline-' + [guid]::NewGuid())
 New-Item -ItemType Directory $stage | Out-Null
 tar -xzf $pkg -C $stage
 if ($LASTEXITCODE) { throw '解包失败' }
@@ -139,8 +140,8 @@ if ($LASTEXITCODE) { throw '离线安装失败' }
 & $dsh sdk-preset --dump-config | Select-String 'preset-standard|preset-ohmydsh|preset-dsh-full-freehand'
 ```
 
-  **Web 入口**（基于 0.3.0 Web 菜单实测，Desktop GUI 未单独验证）：另装 `& $dsh plugin --profile web add $pkg --ignore-scripts`，启动 `& $dsh web --host 127.0.0.1 --port 0 --no-open`。新建会话时，在输入框上方「标准模式」菜单选 **Ohmydsh**，再点右下角模型按钮在 **Oh My Pi** 分组选已配置模型（显示名来自模型 `name`），最后发 `/omp-status` 核对。卸载执行 `& $dsh plugin --profile sdk-preset remove ohmydsh`。
-  如需将 `sdk-preset` 默认预设改为 Ohmydsh，将以下内容写入 `omp-preset.yml` 并以 `--patch <绝对路径>` 启动：
+  **Web 入口**（基于 0.3.0 Web 菜单实测，Desktop GUI 未单独验证）：另装 `& $dsh plugin --profile web add $pkg --ignore-scripts`，启动 `& $dsh web --host 127.0.0.1 --port 0 --no-open`。新建会话时，在输入框上方「标准模式」菜单选 **Oh-My-DSH**，再点右下角模型按钮在 **Oh-My-DSH** 分组选已配置模型（显示名来自模型 `name`），最后发 `/omp-status` 核对。卸载 Web 插件执行 `& $dsh plugin --profile web remove ohmydsh`；卸载 `sdk-preset` 中的插件则用 `& $dsh plugin --profile sdk-preset remove ohmydsh`。
+  如需将 `sdk-preset` 默认预设改为 Oh-My-DSH，将以下内容写入 `omp-preset.yml` 并以 `--patch <绝对路径>` 启动：
 
 ```yaml
 - id: agent-preset-registry

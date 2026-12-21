@@ -188,7 +188,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
         if (frame.event === 'compact') progress.notice('正在压缩上下文')
         if (frame.event === 'retry') progress.notice(`请求失败，正在重试 (${frame.attempt}/${frame.max})`)
       } else if (frame.type === 'failure') {
-        failure = new Error(`Ohmydsh SDK: ${frame.error}`)
+        failure = new Error(`Oh-My-DSH SDK: ${frame.error}`)
       } else if (frame.type === 'idle' && pool) {
         idle = true
         break
@@ -208,7 +208,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
   } finally {
     signal.removeEventListener('abort', cancel)
     if (!finished && !idle && !engine.exited) cancel()
-    for (const job of jobs.values()) job.reject(new Error('Ohmydsh transport stopped'))
+    for (const job of jobs.values()) job.reject(new Error('Oh-My-DSH transport stopped'))
     for (const owner of questions.values()) owner.abort()
     if (pool && (!idle || signal.aborted || failure || denials)) await pool.drop(agent)
     else if (!idle) await engine.close()

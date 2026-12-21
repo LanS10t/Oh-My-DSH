@@ -62,7 +62,7 @@ export function settingsFor(input = {}, env = process.env) {
   return { ...config, issues }
 }
 
-export const help = `Ohmydsh · 在 DSH 中运行 Oh My Pi
+export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
 
 用法：& $dsh headless "任务"    或    & $dsh headless --json "任务"
   /omp-status     检查 Bun、沙箱、SDK、模型配置、权限和审批（不请求模型）
@@ -88,7 +88,7 @@ export function status(config, ctx, agent) {
   const policy = ctx.approval.overrideOf(agent.session) ?? '跟随宿主'
   const model = config.model
   return [
-    'Ohmydsh 0.5.0 · 已加载 · Oh My Pi 19.8.2',
+    'Oh-My-DSH 0.5.0 · 已加载 · Oh My Pi 19.8.2',
     config.live ? '当前 SDK 引擎驻留中；切换权限或模型可能重建。' : '当前为冷启动；仅续接已保存的会话，不恢复内核变量和进程。',
     ...(config.recovery ? [config.recovery] : []),
     ...(config.health ? [config.health] : []),
@@ -111,7 +111,7 @@ export function* localAnswer(text) {
 // Keep stdout entirely owned by DSH. No model text, filenames, arguments, or tool
 // content in progress events; only activity and aggregate sizes cross this seam.
 export function progressFor(config, agent) {
-  const emit = message => { if (config.progress) process.stderr.write(`dsh: ohmydsh: ${message}\n`) }
+  const emit = message => { if (config.progress) process.stderr.write(`dsh: Oh-My-DSH: ${message}\n`) }
   let number = 0
   return {
     open() { emit(`会话 ${agent.session.id} · Ctrl+C 中断 · --session-id 续接`) },

@@ -25,7 +25,7 @@ function declaration(name, pending) {
     async execute(args, exec) {
       const entry = pending.get(exec.callId)
       if (!entry || name !== entry.name || exec.agent !== entry.agent || !isDeepStrictEqual(args, entry.args)) {
-        throw new Error('Ohmydsh: unmatched invocation')
+        throw new Error('Oh-My-DSH: unmatched invocation')
       }
       pending.delete(exec.callId)
       exec.signal.throwIfAborted()

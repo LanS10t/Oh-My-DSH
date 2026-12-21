@@ -1,4 +1,4 @@
-# Ohmydsh 0.5.0 功能矩阵
+# Oh-My-DSH 0.5.0 功能矩阵
 
 上游统一指 [OMP 19.8.2 的固定提交](https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages)：`C` = `coding-agent/src/`，`A` = `agent/src/`，`P` = `ai/src/`。`D` 指 DSH 0.3.0-rc.4（历史验收为 rc.3）的 `@deepseek-ai/dsh-` 各模块。`src/` 为本插件。详细版本和运行时来源见 [UPSTREAM.md](UPSTREAM.md)。
 
@@ -155,6 +155,6 @@
 
 `test/coexist.mjs` 实际执行无插件 `sdk` 模型切换：128000 窗口正常保留旧消息；目标窗口 128、输出预留 512 时零 POST，宿主报 `MODEL_SWITCH_COMPACTION_FAILED`；切回原路由，历史仍在，未再次发送失败输入。D compaction-basic/src/index.ts:191–214、351–369 在 pre-step 读取 `resolveModelInfo().context.contextWindow`。适配器现按实际描述提供嵌套容量，不臆造目录未知值，不接管或跳过 DSH 压缩。跨预设/宿主模型历史不兼容时插件独立拒绝，不能视为跨模式迁移成功。
 
-额外设置 `OHMYDSH_FREEHAND_TGZ` 指向 SHA256 `1d479754240a9c2c10e911b9d7981f0cdfaaedca1b05a0c4e863af536640a294` 的原包 0.1.6，执行双顺序安装卸载。`sdk-preset` 新 ID 下标准、FreeHand、Ohmydsh 的同机合成请求分别有 32、1（bash）、11 个工具；换默认后旧 ID 仍按已记录预设恢复。仅 headless 另装、再移除 FreeHand 不阻止 sdk 调用。两者同在的目标 profile 中错配被拒，零模型请求；单独卸载一个后另一个的旧会话仍可执行。Web 只确认 `--dump-config` 有两个预设，不等于 GUI 验证。
+额外设置 `OHMYDSH_FREEHAND_TGZ` 指向 SHA256 `1d479754240a9c2c10e911b9d7981f0cdfaaedca1b05a0c4e863af536640a294` 的原包 0.1.6，执行双顺序安装卸载。`sdk-preset` 新 ID 下标准、FreeHand、Oh-My-DSH 的同机合成请求分别有 32、1（bash）、11 个工具；换默认后旧 ID 仍按已记录预设恢复。仅 headless 另装、再移除 FreeHand 不阻止 sdk 调用。两者同在的目标 profile 中错配被拒，零模型请求；单独卸载一个后另一个的旧会话仍可执行。Web 只确认 `--dump-config` 有两个预设，不等于 GUI 验证。
 
-同 HOME 但**目标只装 FreeHand**时另做了显式跨 profile 续接：旧 Ohmydsh 用户和助手文字进入对方请求，未见原始 read 随机值；反向进入装有 Ohmydsh 的目标时拒绝，零 POST，切回原路线仍有原文字、无失败输入。插件未挂载时无法拦截其他 profile 对共享宿主历史的读取。应按 README 使用独立 HOME、工作区和新 ID，不能只换模型或 profile。
+同 HOME 但**目标只装 FreeHand**时另做了显式跨 profile 续接：旧 Oh-My-DSH 用户和助手文字进入对方请求，未见原始 read 随机值；反向进入装有 Oh-My-DSH 的目标时拒绝，零 POST，切回原路线仍有原文字、无失败输入。插件未挂载时无法拦截其他 profile 对共享宿主历史的读取。应按 README 使用独立 HOME、工作区和新 ID，不能只换模型或 profile。

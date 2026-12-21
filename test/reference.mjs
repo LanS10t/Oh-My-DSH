@@ -1,4 +1,4 @@
-// Bun only. Deliberately does NOT import Ohmydsh or load its dispatch plugin.
+// Bun only. Deliberately does NOT import Oh-My-DSH or load its dispatch plugin.
 import { createAgentSession, discoverContextFiles, discoverSkills, Settings } from '@oh-my-pi/pi-coding-agent/sdk'
 import { join } from 'node:path'
 import { ModelRegistry } from '@oh-my-pi/pi-coding-agent/config/model-registry'

@@ -27,9 +27,9 @@ export async function inputFor(ctx, options) {
     else if (part.type === 'image' && !part.offloaded) {
       const { data, ref } = await ctx.attachments.readImage(part.attachment, options.signal)
       images.push({ type: 'image', mimeType: ref.mediaType, data: Buffer.from(data).toString('base64') })
-    } else throw new Error(`Ohmydsh: unsupported or offloaded input: ${part.type}`)
+    } else throw new Error(`Oh-My-DSH: unsupported or offloaded input: ${part.type}`)
   }
-  if (!texts.length && !images.length) throw new Error('Ohmydsh requires a new user input')
+  if (!texts.length && !images.length) throw new Error('Oh-My-DSH requires a new user input')
   return { text: texts.join('\n'), images }
 }
 
@@ -47,7 +47,7 @@ export function checkSelection(ctx, agent, selection) {
   const standalone = profile === 'headless' || profile === 'sdk'
   if (!selected || (prior && prior !== name) || (recorded && recorded !== name) ||
       (standalone ? mounted || recorded : mounted !== name)) {
-    throw new Error('ODSH_PRESET：预设、模型或历史不匹配。未进入模型调用，请用原 profile、预设和模型恢复旧会话，先核查已执行操作。新会话请先选 Ohmydsh 预设，再选「Oh My Pi」分组下的模型（默认路由 ohmydsh/omp）。')
+    throw new Error('ODSH_PRESET：预设、模型或历史不匹配。未进入模型调用，请用原 profile、预设和模型恢复旧会话，先核查已执行操作。新会话请先选 Oh-My-DSH 预设，再选「Oh-My-DSH」分组下的模型（默认路由 ohmydsh/omp）。')
   }
 }
 
@@ -61,7 +61,7 @@ export function apply(ctx, input) {
   const dispatch = registerDispatcher(ctx)
   function describe(id) {
     const model = id === 'omp' ? base.model : base.models.get(id)?.model
-    if (id !== 'omp' && !model) throw new Error('Ohmydsh: 未配置该模型路由')
+    if (id !== 'omp' && !model) throw new Error('Oh-My-DSH: 未配置该模型路由')
     const info = { id, name: model?.name ?? 'Oh My Pi', provider: name }
     if (model?.input) info.inputModalities = model.input
     // DSH compaction-basic reads the nested context of the resolved route,
@@ -76,16 +76,16 @@ export function apply(ctx, input) {
   ctx.on('dispose', () => { for (const controller of active.values()) controller.abort() })
   const pool = ctx.get('headlessStartup') ? undefined : engines(ctx, active)
   ctx.inject(['commands'], scope => {
-    scope.commands.register({ name: 'omp-help', description: 'Oh My Pi 命令和续接说明', handler: () => ({ kind: 'success', text: help }) })
+    scope.commands.register({ name: 'omp-help', description: 'Oh-My-DSH 命令和续接说明', handler: () => ({ kind: 'success', text: help }) })
     scope.commands.register({ name: 'omp-audit', description: '最近工具和审批状态', async handler({ agent }) {
       checkSelection(ctx, agent, agent.model.current())
-      if (agent.model.current()?.provider !== name) return { kind: 'error', text: '仅供 Ohmydsh 会话使用。' }
+      if (agent.model.current()?.provider !== name) return { kind: 'error', text: '仅供 Oh-My-DSH 会话使用。' }
       const log = await journal(base, agent, ctx.sandboxPolicy.resolve({ session: agent.session }).workspaceRoot)
       return { kind: 'success', text: await log.history() }
     } })
   })
   ctx.llm.registerAdapter([name], {
-    providerInfo: () => ({ id: name, name: 'Oh My Pi' }),
+    providerInfo: () => ({ id: name, name: 'Oh-My-DSH' }),
     providerRetryPolicy: () => undefined,
     imageRequestPricing: () => undefined,
     imageRequestTarget: (_provider, _model, image) => ({ width: image.width, height: image.height, maxImageBytes: image.bytes, imageTargetBytes: image.bytes }),
@@ -98,10 +98,10 @@ export function apply(ctx, input) {
       const agent = ctx.agents.requireInitiator()
       checkSelection(ctx, agent, { provider: name })
       if (options.purpose === 'compaction') {
-        throw new Error('ODSH_COMPACTION：不将宿主摘要当成用户任务。请回到原会话和模型，在 Ohmydsh 中运行 /omp-compact 后检查 /omp-context；跨预设请新建会话。')
+        throw new Error('ODSH_COMPACTION：不将宿主摘要当成用户任务。请回到原会话和模型，在 Oh-My-DSH 中运行 /omp-compact 后检查 /omp-context；跨预设请新建会话。')
       }
       if (options.sessionId !== agent.session.id || options.purpose || active.has(agent)) {
-        throw new Error('Ohmydsh: only one foreground request per owning DSH session is supported')
+        throw new Error('Oh-My-DSH: only one foreground request per owning DSH session is supported')
       }
       const controller = new AbortController()
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
@@ -115,7 +115,7 @@ export function apply(ctx, input) {
           return
         }
         if (/^\/omp[-\s]/i.test(command) && !/^\/omp-(?:(?:status|models|audit|tools|stats|todo|copy|context|tree|export|jobs|skills|reload)|(?:compact|name|branch|thinking)(?:\s+[\s\S]+)?)$/.test(command)) {
-          yield* localAnswer('未知 Ohmydsh 命令，未请求模型。请查看 /omp-help 或运行 /omp-status。')
+          yield* localAnswer('未知 Oh-My-DSH 命令，未请求模型。请查看 /omp-help 或运行 /omp-status。')
           return
         }
         if (command === '/omp-models') {
@@ -147,7 +147,7 @@ export function apply(ctx, input) {
           yield* localAnswer(await log?.history() ?? '请设置 DSH_HOME')
           return
         }
-        if (current.issues.length || !log) throw new Error(`Ohmydsh：${current.issues[0] ?? '缺少 DSH_HOME'} 运行 /omp-status 查看配置。`)
+        if (current.issues.length || !log) throw new Error(`Oh-My-DSH：${current.issues[0] ?? '缺少 DSH_HOME'} 运行 /omp-status 查看配置。`)
         const progress = progressFor(current, agent)
         progress.open()
         await log.begin()
@@ -166,7 +166,7 @@ export function apply(ctx, input) {
           else if (frame.type === 'finish') finish = frame
           else yield frame
         }
-        if (!finish) throw new Error('Ohmydsh: missing finish')
+        if (!finish) throw new Error('Oh-My-DSH: missing finish')
         yield finish
       } finally {
         releaseConsole?.()
@@ -184,7 +184,7 @@ function captureCancel(agent) {
   function interrupt() {
     if (canceled) return
     canceled = true
-    process.stderr.write('dsh: ohmydsh: 已请求取消；续接前请用 /omp-audit 核对已执行操作。\n')
+    process.stderr.write('dsh: Oh-My-DSH: 已请求取消；续接前请用 /omp-audit 核对已执行操作。\n')
     agent.cancel({ kind: 'user' })
   }
   let input = process.stdin
@@ -213,6 +213,6 @@ function captureCancel(agent) {
       input.setRawMode(false)
     }
     if (input !== process.stdin) input.destroy()
-    if (canceled) process.stderr.write('dsh: ohmydsh: 已取消。\n')
+    if (canceled) process.stderr.write('dsh: Oh-My-DSH: 已取消。\n')
   }
 }

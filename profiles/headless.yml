@@ -16,7 +16,7 @@
       disabled: !!js "['headless','sdk'].includes(ctx.get('profileContext')?.name)"
       config:
         id: ohmydsh
-        name: Ohmydsh
-        description: 请另选「Oh My Pi」分组下的模型（显示名由配置决定），输入 /omp-help 查看用法。
+        name: Oh-My-DSH
+        description: 请另选「Oh-My-DSH」分组下的模型（显示名由配置决定），输入 /omp-help 查看用法。
         order: 72
         plugins: []
