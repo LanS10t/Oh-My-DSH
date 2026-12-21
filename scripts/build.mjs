@@ -18,10 +18,10 @@ for (const f of readdirSync('src')) execFileSync(process.execPath, ['--check', `
 mkdirSync('dist', { recursive: true })
 const [pack] = JSON.parse(execFileSync(process.execPath, [process.env.npm_execpath, 'pack', '--json', '--ignore-scripts', '--pack-destination', 'dist']))
 for (const file of pack.files) {
-  assert.match(file.path, /^(src\/[a-z-]+\.mjs|profiles\/headless\.yml|package\.json|npm-shrinkwrap\.json|LICENSE|NOTICE|(README|MATRIX|UPSTREAM)\.md)$/)
+  assert.match(file.path, /^(src\/[a-z-]+\.mjs|profiles\/headless\.yml|package\.json|npm-shrinkwrap\.json|LICENSE|LICENSE-MIT|NOTICE|(README|MATRIX|UPSTREAM)\.md)$/)
 }
 assert.ok(pack.files.some(file => './' + file.path === pkg.dsh.bundle.patch))
-for (const name of ['LICENSE', 'NOTICE']) assert.ok(pack.files.some(file => file.path === name), name)
+for (const name of ['LICENSE', 'LICENSE-MIT', 'NOTICE']) assert.ok(pack.files.some(file => file.path === name), name)
 const artifact = `dist/${pack.filename}`
 const sha256 = createHash('sha256').update(readFileSync(artifact)).digest('hex')
 writeFileSync(`${artifact}.sha256`, `${sha256}  ${pack.filename}\n`)

@@ -88,7 +88,9 @@ Remove-Item Env:OHMYDSH_API_KEY -ErrorAction SilentlyContinue
 - **权限与审批**：受限模式下整个 Bun 引擎跑在 DSH 沙箱里，启动失败不降级。直接调用、挂载命令和 JS `tool.*` 分别按实际工具名进 DSH 管线（Windows 下 `bash` 另过 `pwsh`，`todo` 另过 `todo_write`，`write agent://...` 另过 `task`）；不注册 `ohmydsh_execute`。额外审批设 `$env:OHMYDSH_APPROVAL='["*"]'`，`headless` 无交互审批人默认拒绝。被拒或被阻止返回非零和 `OHMYDSH_DENIED`；执行后拦截不能撤回已落盘的写入。
 - **隔离边界**：Windows ACL 只是部分文件写隔离，不是网络、读取或任意代码隔离。实测同一 `DSH_HOME` 下若目标 profile 未加载 Ohmydsh，显式续接旧 ID 会把历史文字发给其他供应商。项目扩展、MCP 和 LSP 默认关闭，仅在审查后设 `$env:OHMYDSH_TRUSTED='true'`。
 - **已知限制**：不是 Oh My Pi TUI 的 1:1 复刻，无 ACP/RPC、市场、登录向导或音视频解码；当前 Windows x64 受限 Bun 下需输出管道的子进程（如 `debug` 的 DAP 和 `lsp`）报 `EPERM`，勿改 ACL 或升权绕过。`0.5.0` 未实测真实模型质量、Desktop GUI 或真实云账户，详见 [MATRIX.md](MATRIX.md)。
-- **许可与上游**：本项目当前版本 `0.5.0`，采用 [MIT 许可](LICENSE)，仓库只放源码（`private: true` 仅用于防误发到 npm，不影响本地打包安装）；DSH 需另行安装。Oh My Pi 的 SDK 和原生组件独立安装，不由本仓库分发依赖树，也不含 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。详情见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
+- **自有部分**：本版中 LanS10t 拥有版权或获准重新授权的 Ohmydsh 原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（`LicenseRef-MITNC-1.0`）。这是源码可见许可，不是普通 MIT，也不是 OSI 认可的开源许可。第 2 条排除 Anthropic 等指定主体，不禁止独立用户为自己的非 Anthropic 目的选择工具或服务。
+- **既有授权与上游**：此前按 MIT 分发的副本（包括[变更前的源码](https://github.com/LanS10t/Ohmydsh/tree/b970ef0af4f682d3606f7c1994536905fea2634b)）仍按 MIT 授权。插件中用于匹配 Oh My Pi 四个模块的上游源码片段仍适用 [MIT 原文及版权声明](LICENSE-MIT)，其他第三方内容沿用各自许可。详见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
+- **分发**：`private: true` 仅用于防误发到 npm，不影响本地打包安装。DSH、Oh My Pi SDK 和原生组件独立安装，不随包分发依赖树或 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。
 
 ---
 

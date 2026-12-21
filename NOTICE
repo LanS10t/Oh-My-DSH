@@ -1,6 +1,13 @@
 Ohmydsh 0.5.0
 Copyright (c) 2026 Ohmydsh contributors
-MIT License — see LICENSE.
+
+The MIT + NO CLAUDE License (MITNC-1.0) in LICENSE applies only to original
+Ohmydsh material that LanS10t owns or is authorized to relicense. It does
+not apply to third-party material or revoke earlier MIT grants. Copies
+previously distributed under MIT, including those at commit
+b970ef0af4f682d3606f7c1994536905fea2634b, retain their MIT terms.
+LICENSE-MIT preserves the original notices and MIT text; it is not an
+alternative license for new MITNC-only material.
 
 Oh My Pi v19.8.2 (MIT)
 https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00
@@ -9,8 +16,9 @@ Copyright (c) 2025-2026 Can Bölük
 Copyright (c) 2026 Stencil Labs, Inc.
 
 The adapter includes source-matching fragments for Oh My Pi's agent loop,
-command dispatch, JavaScript bridge and child revival. See LICENSE for the
-MIT terms and UPSTREAM.md for the exact versions and in-memory changes.
+command dispatch, JavaScript bridge and child revival. These fragments
+remain under MIT. See LICENSE-MIT for the terms and UPSTREAM.md for the
+exact versions and in-memory changes.
 
 Oh My Pi's SDK and native components are installed separately. Neither this
 repository nor the adapter tarball bundles their code, third-party assets,
