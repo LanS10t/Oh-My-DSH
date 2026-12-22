@@ -10,6 +10,7 @@ export async function modelChecks({ cwd, dir, dsh, model, start, launch, tool, s
   for (const [name, api, id] of [['fixture', 'openai-completions', model.id], ['other', 'openai-responses', 'alt-model']]) {
     providers[name] = { api, baseURL: model.baseUrl, apiKeyEnv: 'DSH_LOCAL_PROBE', models: [{ id, contextWindow: 128000, maxTokens: 8192 }] }
   }
+  providers.fixture.models.push({ id: 'reasoner', contextWindow: 128000, maxTokens: 8192, reasoningEfforts: { low: 'low', high: 'high' } })
   const file = join(dir, 'native.yml')
   const patch = preset => writeFile(file, JSON.stringify([{ id: 'llm-pi-ai', config: { providers } },
     { id: 'agent-preset-registry', config: { default: preset } }]))
@@ -83,6 +84,27 @@ export async function modelChecks({ cwd, dir, dsh, model, start, launch, tool, s
       await turn('/omp-follow')
       console.log('PASS follow, Responses, explicit override, reset and per-model history isolation')
     }, { ...other, resume })
+    await client({ ...env, OHMYDSH_INTERACTIVE: '1' }, async turn => {
+      await turn('/omp-thinking high')
+      assert.match(await turn('/omp-settings reasoningEffort'), /"high" · 覆盖/)
+      await turn('/omp-set role.task "fixture/local-fixture"')
+      await turn('/omp-set includeModelInPrompt false')
+      await turn('/omp-set tools.commands false')
+      const job = { context: 'local', tasks: [{ name: 'Verifier', task: 'check-local-task', solutionSpace: 'fixed answer' }] }
+      sequence([{ tool_calls: [tool('task', job)] }])
+      await turn('dispatch-local-task')
+      assert.equal(trace[0].reasoning_effort, 'high')
+      assert.doesNotMatch(trace[0].messages[0].content, /Model: fixture\/reasoner/)
+      const direct = await reference([], { 'tools.commands': false, includeModelInPrompt: false }, { interactivePrompts: true },
+        { ...model, id: 'reasoner', reasoning: true, input: ['text'] })
+      assert.deepEqual(trace[0].tools.map(t => t.function.name), direct.definitions.map(t => t.name))
+      assert.ok(trace.some(r => r.model === model.id && JSON.stringify(r.messages).includes('check-local-task')))
+      assert.equal(trace.at(-1).model, 'reasoner')
+      assert.match(JSON.stringify(trace.at(-1).messages), /Verifier/)
+      for (const key of ['role.task', 'includeModelInPrompt', 'tools.commands']) await turn('/omp-reset ' + key)
+      await turn('/omp-follow')
+      console.log('PASS task role, developer wake, reasoning, prompt switch and direct tool declarations')
+    }, { provider: 'fixture', model: 'reasoner' })
     for (const command of ['grep.enabled 1', 'compaction.thresholdPercent 101', 'compaction.methodOrder ["invented"]', 'tools.approvalMode "off"', 'reasoningEffort "invalid"']) {
       sequence()
       await client(env, async turn => { await turn('/omp-set ' + command, undefined, 'error') }, current)

@@ -76,6 +76,7 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
   /omp-reset 键   移除一项覆盖，恢复继承
   /omp-audit      最近 30 条工具记录，含拒绝和执行状态
   /omp-tools      查看实际工具、挂载命令    /omp-jobs   后台任务
+  /omp-set tools.commands false  把可发现工具从 Bash 挂载改为独立声明；/omp-reset tools.commands 恢复原生默认
   /omp-skills     当前技能                  /omp-reload 刷新技能
   /omp-stats      会话统计                  /omp-todo   任务面板
   /omp-context    上下文占用                /omp-copy   上条回答

@@ -163,9 +163,10 @@ async function suite() {
   assert.equal(await realpath(join(unpacked, 'node_modules')), resolve('node_modules'))
   assert.equal(JSON.parse(await readFile(join(unpacked, 'package.json'))).name, 'ohmydsh')
   assert.equal(JSON.parse(await readFile(join(unpacked, 'node_modules', '@oh-my-pi', 'pi-coding-agent', 'package.json'))).version, '19.8.2')
-  if (!focused) await modelChecks({ cwd, dir, dsh, model, start, launch, tool, sequence, trace, unpacked, reference, digest })
+  if (!focused && !process.argv.includes('--coexist')) await modelChecks({ cwd, dir, dsh, model, start, launch, tool, sequence, trace, unpacked, reference, digest })
   if (process.argv.includes('--models')) return
-  if (!focused) await coexist({ dir, cwd, dsh, model, start, launch, tool, sequence, trace, unpacked, freehand: process.env.OHMYDSH_FREEHAND_TGZ })
+  if (!focused) await coexist({ dir, cwd, dsh, model, start, launch, tool, sequence, trace, unpacked, reference, env, freehand: process.env.OHMYDSH_FREEHAND_TGZ })
+  if (process.argv.includes('--coexist')) return
   const bundles = await plugin('add', unpacked, '--offline', '--ignore-scripts')
   installed = true
   assert.ok(bundles.includes('ohmydsh'))

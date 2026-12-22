@@ -15,6 +15,9 @@ export async function resolveHost(ctx, selection, overrides, signal) {
   const roles = {}
   async function add(role, selected) {
     const { provider, model } = parseRoute(label(selected))
+    const key = label(selected)
+    if (role !== 'default') roles[role] = key
+    if (routes[key]) return
     const info = await ctx.llm.resolveModelInfo(provider, model, signal)
     const effort = role === 'default' ? overrides.reasoningEffort ?? selected.reasoningEffort : selected.reasoningEffort
     const config = await ctx.llm.resolveCallConfig({ provider, model, reasoningEffort: effort }, signal)
@@ -22,10 +25,9 @@ export async function resolveHost(ctx, selection, overrides, signal) {
     if (!contextWindow) throw new Error(`DSH 未声明 ${label(selected)} 的上下文容量，请先在原提供商中配置。`)
     const maxTokens = (role === 'default' ? overrides.maxTokens : undefined) ?? config.maxTokens
     if (maxTokens >= contextWindow) throw new Error('输出上限必须小于上下文容量。')
-    const key = label(selected)
-    if (role !== 'default') roles[role] = key
-    routes[key] ??= {
+    routes[key] = {
       provider, model, reasoningEffort: config.reasoningEffort, maxTokens,
+      efforts: info.reasoning?.efforts.map(item => item.id),
       descriptor: { provider, id: model, name: info.name, api: 'ohmydsh-bridge', baseUrl: 'dsh://provider',
         reasoning: Boolean(info.reasoning), input: info.inputModalities?.includes('image') ? ['text', 'image'] : ['text'],
         contextWindow, maxTokens: maxTokens ?? Math.min(8192, Math.floor(contextWindow / 4)),
@@ -62,7 +64,7 @@ async function toHost(ctx, routes, message) {
   const content = await blocks(ctx, message.content)
   switch (message.role) {
     case 'user': return { role: 'user', content, source: { kind: 'user' } }
-    case 'system': return { role: 'system', content, source: { kind: 'system-prompt' } }
+    case 'developer': return { role: 'developer', content, source: { kind: 'system-prompt' } }
     case 'assistant': {
       const route = routes[label(message)]
       const source = { kind: 'model', provider: route?.provider ?? message.provider, model: message.model }

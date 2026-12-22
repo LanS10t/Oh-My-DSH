@@ -88,11 +88,22 @@ export function apply(ctx, input) {
   const active = new Map()
   ctx.on('dispose', () => { for (const controller of active.values()) controller.abort() })
   const pool = ctx.get('headlessStartup') ? undefined : engines(ctx, active)
-  ctx.inject(['commands'], scope => {
-    for (const [action, description, hint] of [...menu, ['help', '帮助 · 使用 Oh My Pi'], ['audit', '最近工具和审批状态'],
-      ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用'],
-      ['compact', '压缩 · 使用 OMP 原生方式', '方式和摘要重点（可选）'], ['status', '体检 · 诊断模型、权限与运行时']]) {
-      scope.commands.register({ name: `omp-${action}`, description: `Oh-My-DSH · ${description}`, recordInput: false,
+  ctx.inject(['commands', 'agentPresets'], scope => {
+    const menus = new WeakMap()
+    function mount(agent) {
+      const selected = scope.agentPresets.composedPreset(agent.ctx) === name
+      if (selected === menus.has(agent)) return
+      if (!selected) return menus.get(agent)()
+      const entries = [...menu, ['help', '帮助 · 使用 Oh My Pi'], ['audit', '最近工具和审批状态'],
+        ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用'],
+        ['compact', '压缩 · 使用 OMP 原生方式', '方式和摘要重点（可选）'], ['status', '体检 · 诊断模型、权限与运行时'],
+        ['thinking', '推理 · 查看或更改推理强度', '模型支持的等级（可选）'], ['jobs', '任务 · 后台状态'],
+        ['tree', '会话 · 历史节点'], ['branch', '会话 · 切换消息节点，不回滚文件', '节点 ID'],
+        ['name', '会话 · 查看或修改名称', '名称（可选）'], ['stats', '统计 · 会话用量'], ['todo', '任务 · 清单'],
+        ['copy', '会话 · 上条回答'], ['export', '会话 · 导出文本（含系统提示）'], ['skills', '技能 · 列表'], ['reload', '技能 · 刷新']]
+      const commands = agent.ctx.get('commands')
+      const releases = entries.map(([action, description, hint]) => commands.register({
+        name: `omp-${action}`, description: `Oh-My-DSH · ${description}`, recordInput: false,
         ...(hint && { input: { hint } }), async handler({ agent, rawInput, signal }) {
           try {
             const selection = agent.model.current() ?? ctx.get('agentDefaultModel')?.currentSelection()
@@ -106,8 +117,23 @@ export function apply(ctx, input) {
               return { kind: 'success', text }
             })
           } catch (error) { return { kind: 'error', text: error.message } }
-        } })
+        },
+      }))
+      const remove = () => {
+        menus.delete(agent)
+        for (const release of releases) release()
+        detach()
+        unwatch()
+      }
+      const detach = scope.on('dispose', remove)
+      const unwatch = agent.ctx.on('dispose', remove)
+      menus.set(agent, remove)
     }
+    scope.on('agent/created', ({ agent }) => mount(agent))
+    scope.on('agent-preset/selected', id => {
+      const agent = ctx.agents.get(id)
+      if (agent) mount(agent)
+    })
   })
   // Only legacy, explicitly configured routes appear as an extra provider.
   if (base.legacy) ctx.llm.registerAdapter([name], {
@@ -150,6 +176,12 @@ export function apply(ctx, input) {
         const data = await preferences(config)
         if (command === '/omp-models' && independent) {
           yield* localAnswer([...config.models].map(([id, { model }]) => `${id === config.selected ? '*' : '-'} ${id} · ${model.provider}/${model.id}`).join('\n') || '未配置旧版模型。')
+          return
+        }
+        if (!independent && /^\/omp-thinking(?:\s|$)/.test(command)) {
+          const level = command.slice('/omp-thinking'.length).trim()
+          const setting = level ? `/omp-set reasoningEffort ${JSON.stringify(level)}` : '/omp-settings reasoningEffort'
+          yield* localAnswer(await configure(ctx, agent, config, data, selection, setting, signal))
           return
         }
         if (menu.some(([action]) => command === `/omp-${action}` || command.startsWith(`/omp-${action} `))) {
@@ -205,7 +237,7 @@ export function apply(ctx, input) {
         const snapshot = log.snapshot
         const request = {
           ...prompt, snapshot, model,
-          interactive: !!pool && !!ctx.get('userQuestions') && process.env.OHMYDSH_INTERACTIVE === '1',
+          interactive: !!pool && !!ctx.get('userQuestions') && (process.env.OHMYDSH_INTERACTIVE ?? (profile === 'web' ? '1' : '0')) === '1',
           ...(independent ? { apiKey: process.env[config.keyEnv] } : { host: config.host }),
           settings: Object.keys(data.overrides).length ? effective(config, data) : config.settings,
           sdk: config.sdk, trusted: config.trusted === true,

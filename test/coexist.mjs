@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-export async function coexist({ dir, cwd, dsh, model, start, launch, tool, sequence, trace, unpacked, freehand }) {
+export async function coexist({ dir, cwd, dsh, model, start, launch, tool, sequence, trace, unpacked, freehand, reference, env: isolatedEnv }) {
   const F = 'dsh-full-freehand', O = 'ohmydsh'
   if (freehand) {
     const hash = createHash('sha256').update(await readFile(freehand)).digest('hex')
-    assert.equal(hash, '1d479754240a9c2c10e911b9d7981f0cdfaaedca1b05a0c4e863af536640a294')
+    assert.equal(hash, '06a0293b22d95c95257403ecec982107986f98eff169bfbb081ca7710ba8fa98')
+    const stage = join(dir, 'freehand')
+    await mkdir(stage)
+    execFileSync('tar', ['-xzf', resolve(freehand), '-C', stage], { env: isolatedEnv, windowsHide: true })
+    freehand = join(stage, 'package')
+    const tree = join(freehand, 'node_modules')
+    await symlink(resolve('node_modules'), tree, 'junction')
+    assert.equal(await realpath(tree), resolve('node_modules'))
+    assert.equal(JSON.parse(await readFile(join(freehand, 'package.json'))).version, '0.2.0')
   }
   const user = randomUUID(), marker = randomUUID()
   await writeFile(join(cwd, 'O.txt'), marker)
@@ -85,6 +94,19 @@ export async function coexist({ dir, cwd, dsh, model, start, launch, tool, seque
   assert.doesNotMatch(JSON.stringify(trace[0].messages), /do-not-replay/)
   console.log('PASS stock DSH capacity control: switch → insufficient capacity → original model and history')
   if (!freehand) return
+  const original = await reference([], { 'tools.commands': false, 'tools.intentTracing': false, inlineToolDescriptors: 'off',
+    'lsp.projectConfig': false, 'lsp.localBinaries': false }, { noContextFiles: true, skills: [], contextFiles: [], enableLsp: true, interactivePrompts: true },
+    { ...model, id: 'native-main', input: ['text'] })
+  function checkFreehand(row) {
+    assert.equal(row.model, 'native-main')
+    const definitions = new Map(row.tools.map(t => [t.function.name, t.function]))
+    assert.deepEqual([...definitions.keys()].sort(), original.definitions.map(t => t.name).sort())
+    for (const expected of original.definitions) {
+      const actual = definitions.get(expected.name)
+      assert.equal(actual.description, expected.description, expected.name)
+      assert.deepEqual(actual.parameters, expected.parameters, expected.name)
+    }
+  }
   for (const order of [[F, O], [O, F]]) {
     const env = isolated(`mixed-${order[0]}`)
     for (const bundle of order) await install(env, 'sdk-preset', bundle)
@@ -95,14 +117,15 @@ export async function coexist({ dir, cwd, dsh, model, start, launch, tool, seque
     const old = await turn({ ...env, OHMYDSH_APPROVAL: '["write"]' }, { ...omp, text: user, replies: [trigger] })
     assert.equal(trace[1].messages.at(-1).content, marker)
     const ff = await turn(env, { preset: F, text: 'freehand-origin' })
-    assert.deepEqual(trace[0].tools.map(t => t.function.name), ['bash'])
+    checkFreehand(trace[0])
     assert.ok(!JSON.stringify(trace).includes(user))
     await turn(env, { replies: [[{ tool_calls: [tool('read', { file_path: 'O.txt' })] }]] })
     assert.ok(trace[0].tools.length > 1 && trace[0].model === 'native-main')
     assert.ok(JSON.stringify(trace.at(-1).messages).includes(marker))
     assert.ok(!JSON.stringify(trace[0].messages).includes(user))
     for (const mismatch of [{ provider: O }, { preset: F, provider: O }, { resume: ff, provider: O }]) {
-      await turn(env, { ...mismatch, text: 'do-not-replay', failure: /ODSH_PRESET/ })
+      const failure = mismatch.preset === F || mismatch.resume === ff ? /ODSH_PRESET|模型 ohmydsh\/omp 不可用/ : /ODSH_PRESET/
+      await turn(env, { ...mismatch, text: 'do-not-replay', failure })
     }
     await turn(env, { resume: old, provider: O, preset: F })
     assert.ok(JSON.stringify(trace[0].messages).includes(marker))
@@ -110,7 +133,7 @@ export async function coexist({ dir, cwd, dsh, model, start, launch, tool, seque
     await turn(env, { ...omp, resume: old, replies: [[{ tool_calls: [tool('write', { path: 'mixed-denied.txt', content: 'unexpected' })] }]], failure: /OHMYDSH_DENIED/ })
     await assert.rejects(readFile(join(cwd, 'mixed-denied.txt')), { code: 'ENOENT' })
     await turn(env, { resume: ff, preset: O })
-    assert.equal(trace[0].tools.length, 1)
+    checkFreehand(trace[0])
     assert.match(JSON.stringify(trace[0].messages), /freehand-origin/)
     assert.doesNotMatch(JSON.stringify(trace), /do-not-replay/)
     await install(env, 'sdk', O)
@@ -131,7 +154,7 @@ export async function coexist({ dir, cwd, dsh, model, start, launch, tool, seque
       assert.ok(JSON.stringify(trace[0].messages).includes(marker))
     } else {
       await turn(env, { preset: F, resume: ff })
-      assert.equal(trace[0].tools.length, 1)
+      checkFreehand(trace[0])
     }
     await install(env, 'sdk-preset', order[1], true)
     await install(env, 'sdk', O, true)

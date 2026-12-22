@@ -34,6 +34,7 @@ try {
   }
   if (config?.guidedGoal) await session.setActiveToolsByName(['read', 'goal'])
   if (!input.length) console.log(JSON.stringify({
+    definitions: session.agent.normalizedTools().map(({ name, description, parameters }) => ({ name, description, parameters })),
     groups: { builtin: Object.keys(BUILTIN_TOOLS), hidden: Object.keys(HIDDEN_TOOLS), special: [...SPECIAL_TOOL_NAMES] },
     view: { active: session.getActiveToolNames(), mounted: session.getMountedToolCommandNames(), registered: session.getAllToolNames() },
   }))
