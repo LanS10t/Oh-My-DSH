@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { digest } from './journal.mjs'
 import { askUser } from './questions.mjs'
+import { forward } from './host-model.mjs'
 
 const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url))
 const inherited = /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TMP|TEMP|TMPDIR|SYSTEMDRIVE|LANG|LC_ALL|TZ|ELECTRON_RUN_AS_NODE)$/i
@@ -126,6 +127,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
   if (signal.aborted) cancel()
   const jobs = new Map()
   const questions = new Map()
+  const streams = new Map()
   let denials = 0
   const controls = new Set()
   async function start(frame) {
@@ -169,7 +171,15 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
       const offset = line.indexOf(tag)
       if (offset < 0) continue
       const frame = JSON.parse(line.slice(offset + tag.length))
-      if (frame.type === 'call') {
+      if (frame.type === 'model' && request.host) {
+        const owner = new AbortController()
+        streams.set(frame.id, owner)
+        const job = forward(ctx, agent, request, frame, AbortSignal.any([owner.signal, signal]), send)
+        controls.add(job)
+        job.finally(() => { streams.delete(frame.id); controls.delete(job) })
+      } else if (frame.type === 'model-cancel') {
+        streams.get(frame.id)?.abort()
+      } else if (frame.type === 'call') {
         const job = start(frame)
         controls.add(job)
         job.finally(() => controls.delete(job))
@@ -210,6 +220,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
     if (!finished && !idle && !engine.exited) cancel()
     for (const job of jobs.values()) job.reject(new Error('Oh-My-DSH transport stopped'))
     for (const owner of questions.values()) owner.abort()
+    for (const owner of streams.values()) owner.abort()
     if (pool && (!idle || signal.aborted || failure || denials)) await pool.drop(agent)
     else if (!idle) await engine.close()
     clearTimeout(timer)

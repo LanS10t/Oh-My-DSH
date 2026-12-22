@@ -162,9 +162,10 @@ try {
   const { openRuntime } = await import('./runtime.mjs')
   if (!installed || !mounted || !bridged || !revival) throw new Error('OMP dispatch interception unavailable')
   if (request.probe) {
-    send({ type: 'healthy', version: Bun.version })
+    const values = request.inspect ? (await import('./setting-values.mjs')).inspectSettings(request) : undefined
+    send({ type: 'healthy', version: Bun.version, values })
   } else {
-    runtime = await openRuntime(request, send, controller.signal, request.interactive ? questionUI(send, actions) : undefined)
+    runtime = await openRuntime(request, send, controller.signal, request.interactive ? questionUI(send, actions) : undefined, actions)
     let turn = request
     while (turn) {
       await runtime.turn(turn, controller.signal)

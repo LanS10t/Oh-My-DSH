@@ -6,7 +6,8 @@ import { AuthStorage } from '@oh-my-pi/pi-ai'
 import { createAgentSession, discoverContextFiles, discoverSkills, Settings } from '@oh-my-pi/pi-coding-agent/sdk'
 import { cfgSkills, cfgDisabledExtensions } from '@oh-my-pi/pi-coding-agent/extensibility/settings'
 import { realpathSync } from 'node:fs'
-import { ModelRegistry } from '@oh-my-pi/pi-coding-agent/config/model-registry'
+import { ModelRegistry, kNoAuth } from '@oh-my-pi/pi-coding-agent/config/model-registry'
+import { registerHost } from './provider.mjs'
 import { SessionManager } from '@oh-my-pi/pi-coding-agent/session/session-manager'
 import { MemorySessionStorage } from '@oh-my-pi/pi-coding-agent/session/session-storage'
 import { cfgAsyncPrintWake } from '@oh-my-pi/pi-coding-agent/tools/settings'
@@ -87,10 +88,11 @@ async function restore({ snapshot, cwd, readOnly }) {
   return { storage, manager }
 }
 
-export async function openRuntime(request, send, signal, ui) {
+export async function openRuntime(request, send, signal, ui, actions) {
   const { cwd, model: route, sdk = {}, trusted, apiKey, thinkingLevel } = request
   const settings = Settings.isolated({
     ...request.settings,
+    ...(request.host && { modelRoles: request.host.roles }),
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     'task.crossInstance': false,
     'task.workerThreads': 0,
@@ -100,11 +102,14 @@ export async function openRuntime(request, send, signal, ui) {
   })
   const auth = await AuthStorage.create(':memory:')
   const registry = new ModelRegistry(auth, undefined, { settings, ignoreLocalModelConfig: true, cacheDbPath: ':memory:' })
-  if (!apiKey) throw new Error('Missing OHMYDSH_API_KEY')
-  auth.keys.setRuntime(route.provider, apiKey)
-  if (route.baseUrl) {
-    const { provider, api, baseUrl, ...descriptor } = route
-    registry.registerProvider(provider, { api, baseUrl, apiKey, models: [descriptor] })
+  if (request.host) registerHost(registry, request.host, send, actions)
+  else {
+    if (!apiKey) throw new Error('Missing OHMYDSH_API_KEY')
+    auth.keys.setRuntime(route.provider, apiKey)
+    if (route.baseUrl) {
+      const { provider, api, baseUrl, ...descriptor } = route
+      registry.registerProvider(provider, { api, baseUrl, apiKey, models: [descriptor] })
+    }
   }
   const selected = registry.find(route.provider, route.id)
   if (!selected) throw new Error(`Unknown OMP model ${route.provider}/${route.id}`)
@@ -132,6 +137,7 @@ export async function openRuntime(request, send, signal, ui) {
     contextFiles: contextFiles.filter(file => local(file.path)),
     skills: discovered.skills.filter(skill => local(skill.filePath)),
     getApiKey: selected => {
+      if (request.host && request.host.routes[`${selected.provider}/${selected.id}`] && selected.api === route.api) return kNoAuth
       if (selected.provider !== model.provider || selected.baseUrl !== model.baseUrl) throw new Error('Unconfigured OMP provider route')
       return apiKey
     },
@@ -165,7 +171,7 @@ export async function openRuntime(request, send, signal, ui) {
   const revive = createPersistedSubagentReviverFactory({
     session, authStorage: auth, modelRegistry: registry, settings, enableLsp: trusted && sdk.enableLsp !== false,
   })
-  const contract = new Bun.CryptoHasher('sha256').update(JSON.stringify([trusted, sdk, request.settings])).digest('hex')
+  const contract = new Bun.CryptoHasher('sha256').update(JSON.stringify([trusted, sdk, request.settings, ...request.host ? [request.host.roles] : []])).digest('hex')
   const contracts = new Map(request.snapshot?.contracts ?? [])
   const saved = new Set(request.snapshot?.children?.map(([name]) => name))
   AgentLifecycleManager.global().setPersistedSubagentReviverFactory(async ref => {

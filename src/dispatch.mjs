@@ -4,13 +4,17 @@ import { isDeepStrictEqual } from 'node:util'
 // The selected DSH root still decides visibility (including inherited masks).
 // Only the current Agent's execution host substitutes a one-use capability for
 // a visible definition. Never invoke a native body as a permission probe.
-function bindHost(agent, entries) {
+function bindHost(agent, entries, isolated) {
   let root
   const project = (tool, scope) => scope === agent && tool ? entries.get(tool.name)?.definition ?? tool : tool
   return agent.ctx.tools.setHosts({
     include(source) { root = source; return () => { root = undefined } },
     get(name, scope) { return project(root.get(name, scope), scope) },
-    getAll(scope) { return root.getAll(scope).map(tool => project(tool, scope)) },
+    getAll(scope) {
+      // Only the inner OMP loop declares tools. The outer turn must never
+      // advertise a DSH body, even while an approved call is in flight.
+      return scope === agent && isolated ? [] : root.getAll(scope).map(tool => project(tool, scope))
+    },
   })
 }
 
@@ -45,22 +49,22 @@ function subjects(frame) {
 export function registerDispatcher(ctx) {
   const hosts = new WeakMap()
   const pending = new Map()
-  // Share the inherited name only while at least one Agent needs it. Do not
-  // leave OMP-only declarations in subsequent native DSH model steps.
-  const inherited = new Map()
-  function publish(name, definition) {
-    let item = inherited.get(name)
-    if (!item) {
-      if (ctx.tools.get(name)) return
-      item = { dispose: ctx.tools.register(definition), count: 0 }
-      inherited.set(name, item)
-    }
-    item.count++
-    return () => {
-      if (--item.count) return
-      inherited.delete(name)
-      item.dispose()
-    }
+  // An inclusion is inherited (so existing deny/allow lists still apply),
+  // but the one-call definition is never visible to a sibling Agent.
+  function publish(agent, name, definition) {
+    if (ctx.tools.get(name)) return
+    return ctx.tools.include({
+      get(key, scope) { if (scope === agent && key === name) return definition },
+      getAll(scope) { return scope === agent ? [definition] : [] },
+    })
+  }
+  function isolate(agent) {
+    if (hosts.has(agent)) return
+    const entries = new Map()
+    const remove = bindHost(agent, entries, true)
+    hosts.set(agent, { entries, remove, isolated: true })
+    const detach = ctx.on('dispose', remove)
+    agent.ctx.on('dispose', detach)
   }
   function acquire(agent, name) {
     if (!/^[a-zA-Z_][\w.-]*$/.test(name) || name === 'ohmydsh_execute') throw new Error('Invalid OMP tool name')
@@ -77,7 +81,7 @@ export function registerDispatcher(ctx) {
         const definition = declaration(name, pending)
         // Plugin-only names must be inherited too; an Agent-local registration
         // would be exempt from the scope's restrict({deny}) and allow-list.
-        unpublish = publish(name, definition)
+        unpublish = publish(agent, name, definition)
         if (!ctx.tools.get(name, agent)) throw new Error(`DSH denied masked tool: ${name}`)
         entry = { definition, count: 0, unpublish }
         host.entries.set(name, entry)
@@ -88,15 +92,15 @@ export function registerDispatcher(ctx) {
           host.entries.delete(name)
           entry.unpublish?.()
         }
-        if (!host.entries.size) { hosts.delete(agent); host.remove() }
+        if (!host.isolated && !host.entries.size) { hosts.delete(agent); host.remove() }
       }
     } catch (err) {
       unpublish?.()
-      if (!host.entries.size) { hosts.delete(agent); host.remove() }
+      if (!host.isolated && !host.entries.size) { hosts.delete(agent); host.remove() }
       throw err
     }
   }
-  return async (agent, signal, policy, frame, run, journal) => {
+  const runTool = async (agent, signal, policy, frame, run, journal) => {
     const names = subjects(frame)
     const args = { ...frame.input }
     if (typeof args.path === 'string') args.file_path = args.path
@@ -158,4 +162,5 @@ export function registerDispatcher(ctx) {
     }
     return dispatch(0, signal)
   }
+  return Object.assign(runTool, { isolate })
 }
