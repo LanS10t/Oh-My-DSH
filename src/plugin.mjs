@@ -1,4 +1,6 @@
 import { recoveryNotice } from './recovery.mjs'
+import { isForwarded, label, resolveHost } from './host-model.mjs'
+import { configure, effective, menu, preferences } from './preferences.mjs'
 import { openSync, closeSync } from 'node:fs'
 import { ReadStream } from 'node:tty'
 import { journal } from './journal.mjs'
@@ -15,10 +17,9 @@ export async function inputFor(ctx, options) {
   // typed assistant/tool pairs and independently compacted history in SessionManager.
   for (const message of options.messages.toReversed()) {
     if (message.role === 'assistant') break
-    if (message.role === 'user' && !['runtime-context', 'skill-catalog', 'agent-instructions', 'time-context'].includes(message.source?.kind)) {
-      parts.unshift(...message.content)
-      // A canceled turn may leave no assistant separator.
-      if (message.source?.kind === 'user') break
+    if (message.role === 'user' && message.source?.kind === 'user') {
+      parts.push(...message.content)
+      break
     }
   }
   const texts = []
@@ -41,24 +42,36 @@ export function checkSelection(ctx, agent, selection) {
   const mounted = registry?.composedPreset(agent.ctx)
   const recorded = registry?.presetForSession(agent.session) ?? agent.session.header?.agentPreset
   const prior = agent.session.requestHeader()?.config?.provider
-  const selected = selection?.provider === name
-  if (!selected && mounted !== name && recorded !== name && prior !== name) return
   const profile = ctx.get('profileContext')?.name
-  const standalone = profile === 'headless' || profile === 'sdk'
-  if (!selected || (prior && prior !== name) || (recorded && recorded !== name) ||
-      (standalone ? mounted || recorded : mounted !== name)) {
-    throw new Error('ODSH_PRESET：预设、模型或历史不匹配。未进入模型调用，请用原 profile、预设和模型恢复旧会话，先核查已执行操作。新会话请先选 Oh-My-DSH 预设，再选「Oh-My-DSH」分组下的模型（默认路由 ohmydsh/omp）。')
+  const selected = selection?.provider === name
+  const mountedHere = mounted === name && (!recorded || recorded === name)
+  if (mountedHere && !['sdk', 'headless'].includes(profile)) return true
+  if (!mounted && !recorded && (profile === 'headless' || (profile === 'sdk' && selected))) {
+    if (!prior || prior === name || (profile === 'headless' && !selected)) return true
   }
+  if (selected || mounted === name || recorded === name || prior === name) {
+    throw new Error('ODSH_PRESET：预设与历史不匹配。请用原 profile 和预设恢复历史，切换预设请新建会话。')
+  }
+  return false
 }
 
 export function apply(ctx, input) {
   const profile = ctx.get('profileContext')?.name
   const base = settingsFor({ ...input, profile })
+  const dispatch = registerDispatcher(ctx)
+  const owned = new WeakSet()
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status !== 'running') return
+    const mounted = ctx.get('agentPresets')?.composedPreset(agent.ctx)
+    if (mounted === name || profile === 'headless' || (profile === 'sdk' && agent.model.current()?.provider === name)) {
+      dispatch.isolate(agent)
+      owned.add(agent)
+    }
+  })
   ctx.on('agent/pre-step', ({ agent, modelSelection }, next) => {
-    checkSelection(ctx, agent, modelSelection)
+    if (checkSelection(ctx, agent, modelSelection) && !owned.has(agent)) throw new Error('ODSH_PRESET：未能隔离宿主工具，请重启并新建会话。')
     return next()
   }, { prepend: true })
-  const dispatch = registerDispatcher(ctx)
   function describe(id) {
     const model = id === 'omp' ? base.model : base.models.get(id)?.model
     if (id !== 'omp' && !model) throw new Error('Oh-My-DSH: 未配置该模型路由')
@@ -76,54 +89,92 @@ export function apply(ctx, input) {
   ctx.on('dispose', () => { for (const controller of active.values()) controller.abort() })
   const pool = ctx.get('headlessStartup') ? undefined : engines(ctx, active)
   ctx.inject(['commands'], scope => {
-    scope.commands.register({ name: 'omp-help', description: 'Oh-My-DSH 命令和续接说明', handler: () => ({ kind: 'success', text: help }) })
-    scope.commands.register({ name: 'omp-audit', description: '最近工具和审批状态', async handler({ agent }) {
-      checkSelection(ctx, agent, agent.model.current())
-      if (agent.model.current()?.provider !== name) return { kind: 'error', text: '仅供 Oh-My-DSH 会话使用。' }
-      const log = await journal(base, agent, ctx.sandboxPolicy.resolve({ session: agent.session }).workspaceRoot)
-      return { kind: 'success', text: await log.history() }
-    } })
+    for (const [action, description, hint] of [...menu, ['help', '帮助 · 使用 Oh My Pi'], ['audit', '最近工具和审批状态'],
+      ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用'],
+      ['compact', '压缩 · 使用 OMP 原生方式', '方式和摘要重点（可选）'], ['status', '体检 · 诊断模型、权限与运行时']]) {
+      scope.commands.register({ name: `omp-${action}`, description: `Oh-My-DSH · ${description}`, recordInput: false,
+        ...(hint && { input: { hint } }), async handler({ agent, rawInput, signal }) {
+          try {
+            const selection = agent.model.current() ?? ctx.get('agentDefaultModel')?.currentSelection()
+            if (!checkSelection(ctx, agent, selection)) return { kind: 'error', text: '请新建会话并选择 Oh-My-DSH 预设。' }
+            const command = `/omp-${action}${rawInput}`.trim()
+            return await ctx.agents.withInitiator(agent, async () => {
+              let text = ''
+              for await (const event of run(agent, { ...selection, signal }, { text: command, images: [] })) {
+                if (event.type === 'text-delta') text += event.text
+              }
+              return { kind: 'success', text }
+            })
+          } catch (error) { return { kind: 'error', text: error.message } }
+        } })
+    }
   })
-  ctx.llm.registerAdapter([name], {
+  // Only legacy, explicitly configured routes appear as an extra provider.
+  if (base.legacy) ctx.llm.registerAdapter([name], {
     providerInfo: () => ({ id: name, name: 'Oh-My-DSH' }),
     providerRetryPolicy: () => undefined,
     imageRequestPricing: () => undefined,
     imageRequestTarget: (_provider, _model, image) => ({ width: image.width, height: image.height, maxImageBytes: image.bytes, imageTargetBytes: image.bytes }),
     async listModels() { return [...new Set(['omp', ...base.models.keys()])].map(describe) },
     async resolveModel(_provider, id) { return describe(id) },
-    async prepareCall(provider, id) { return { model: await this.resolveModel(provider, id), stream: opts => this.stream(opts, id) } },
-    async *stream(options, id = 'omp') {
-      const config = settingsFor({ ...input, profile, ...(id !== 'omp' ? { route: id } : {}) })
-      const { model } = config
-      const agent = ctx.agents.requireInitiator()
-      checkSelection(ctx, agent, { provider: name })
-      if (options.purpose === 'compaction') {
-        throw new Error('ODSH_COMPACTION：不将宿主摘要当成用户任务。请回到原会话和模型，在 Oh-My-DSH 中运行 /omp-compact 后检查 /omp-context；跨预设请新建会话。')
-      }
-      if (options.sessionId !== agent.session.id || options.purpose || active.has(agent)) {
-        throw new Error('Oh-My-DSH: only one foreground request per owning DSH session is supported')
-      }
+    async prepareCall(provider, id) { return { model: await this.resolveModel(provider, id), stream: opts => this.stream(opts) } },
+    async *stream() { throw new Error('ODSH_PRESET：旧版路由只能在对应的 Oh-My-DSH 会话中使用。') },
+  })
+  ctx.on('llm/stream', (options, next) => {
+    if (isForwarded(options) || !options.sessionId) return next()
+    const agent = ctx.agents.get(options.sessionId)
+    if (!agent || !owned.has(agent)) return next()
+    if (options.purpose) throw new Error(`ODSH_AUX：不将宿主 ${options.purpose} 请求发送到 OMP 或其他模型。`)
+    if (agent !== ctx.agents.currentInitiator()) throw new Error('ODSH_PRESET：模型调用与当前会话不匹配。')
+    checkSelection(ctx, agent, options)
+    return run(agent, options)
+  }, { prepend: true })
+
+  async function* run(agent, options, direct) {
+      if (active.has(agent)) throw new Error('当前会话仍在执行，请等待完成后再修改设置。')
       const controller = new AbortController()
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
       active.set(agent, controller)
       const releaseConsole = ctx.get('headlessStartup') && captureCancel(agent)
       try {
-        const prompt = await inputFor(ctx, options)
+        const prompt = direct ?? await inputFor(ctx, options)
         const command = prompt.text.trim()
         if (command === '/omp-help' || command === '/help' || command === '/omp') {
           yield* localAnswer(help)
           return
         }
-        if (/^\/omp[-\s]/i.test(command) && !/^\/omp-(?:(?:status|models|audit|tools|stats|todo|copy|context|tree|export|jobs|skills|reload)|(?:compact|name|branch|thinking)(?:\s+[\s\S]+)?)$/.test(command)) {
+        const independent = options.provider === name || (profile === 'headless' && base.legacy)
+        const selection = independent ? { provider: name, model: options.provider === name ? options.model : 'omp' } : options
+        const id = selection.model
+        const config = settingsFor({ ...input, profile, independent, ...(independent && id !== 'omp' ? { route: id } : {}) })
+        const data = await preferences(config)
+        if (command === '/omp-models' && independent) {
+          yield* localAnswer([...config.models].map(([id, { model }]) => `${id === config.selected ? '*' : '-'} ${id} · ${model.provider}/${model.id}`).join('\n') || '未配置旧版模型。')
+          return
+        }
+        if (menu.some(([action]) => command === `/omp-${action}` || command.startsWith(`/omp-${action} `))) {
+          yield* localAnswer(await configure(ctx, agent, config, data, selection, command, signal))
+          return
+        }
+        if (/^\/omp[-\s]/i.test(command) && !/^\/omp-(?:(?:status|audit|tools|stats|todo|copy|context|tree|export|jobs|skills|reload)|(?:compact|name|branch|thinking)(?:\s+[\s\S]+)?)$/.test(command)) {
           yield* localAnswer('未知 Oh-My-DSH 命令，未请求模型。请查看 /omp-help 或运行 /omp-status。')
           return
         }
-        if (command === '/omp-models') {
-          yield* localAnswer([...config.models].map(([id, { model }]) => `${id === config.selected ? '*' : '-'} ${id} · ${model.provider}/${model.id}`).join('\n') || '未配置模型。请查看 /omp-status。')
-          return
+        if (!independent) {
+          const route = data.route ?? selection
+          config.selected = label(route)
+          config.source = data.route ? '本插件固定' : '跟随 DSH'
+          try {
+            config.host = await resolveHost(ctx, route, data.overrides, signal)
+            config.model = config.host.routes[config.host.primary].descriptor
+          } catch (error) {
+            if (command !== '/omp-status') throw error
+            config.issues.push(error.message)
+          }
         }
+        const { model } = config
         const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
-        const log = process.env.DSH_HOME && config.stateDir ? await journal(config, agent, policy.workspaceRoot) : undefined
+        const log = await journal(config, agent, policy.workspaceRoot)
         const current = { ...config, approvalTools: log?.approvalTools ?? config.approvalTools,
           issues: [...config.issues, ...log?.issues ?? []], inherited: log?.inherited ?? [] }
         const startup = ctx.get('headlessStartup')
@@ -155,10 +206,12 @@ export function apply(ctx, input) {
         const request = {
           ...prompt, snapshot, model,
           interactive: !!pool && !!ctx.get('userQuestions') && process.env.OHMYDSH_INTERACTIVE === '1',
-          apiKey: process.env[config.keyEnv],
-          settings: config.settings, sdk: config.sdk, trusted: config.trusted === true,
-          thinkingLevel: options.reasoningEffort ?? config.thinkingLevel,
-          maxTokens: options.maxTokens, temperature: options.temperature,
+          ...(independent ? { apiKey: process.env[config.keyEnv] } : { host: config.host }),
+          settings: Object.keys(data.overrides).length ? effective(config, data) : config.settings,
+          sdk: config.sdk, trusted: config.trusted === true,
+          thinkingLevel: independent ? options.reasoningEffort ?? config.thinkingLevel : config.host.routes[config.host.primary].reasoningEffort,
+          maxTokens: independent ? options.maxTokens : config.host.routes[config.host.primary].maxTokens,
+          temperature: data.overrides.temperature === -1 ? undefined : data.overrides.temperature ?? options.temperature,
         }
         let finish
         for await (const frame of execute(ctx, agent, current, request, signal, dispatch, progress, log, pool)) {
@@ -172,8 +225,7 @@ export function apply(ctx, input) {
         releaseConsole?.()
         active.delete(agent)
       }
-    },
-  })
+  }
 }
 
 // dsh.cmd and the DSH launcher both react to a console-wide SIGINT: the

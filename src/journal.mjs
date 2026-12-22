@@ -10,7 +10,7 @@ async function read(file) {
   catch (err) { if (err.code !== 'ENOENT') throw err }
 }
 
-async function store(file, text) {
+export async function store(file, text) {
   const temp = `${file}.${randomUUID()}`
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   try {
@@ -24,8 +24,9 @@ async function store(file, text) {
 export async function journal(config, agent, workspaceRoot) {
   const workspace = digest(realpathSync(workspaceRoot))
   const key = digest(agent.session.id)
-  const root = path.join(process.env.DSH_HOME, 'storages', 'ohmydsh', 'security', key)
-  const account = digest(JSON.stringify([key, config.selected, config.model, process.env[config.keyEnv]]))
+  const root = path.join(config.home, 'storages', 'ohmydsh', 'security', key)
+  const account = config.host ? digest(JSON.stringify([key, 'host', config.selected]))
+    : digest(JSON.stringify([key, config.selected, config.model, process.env[config.keyEnv]]))
   const file = path.join(config.stateDir, key, `${account}.snapshot.json`)
   const previous = JSON.parse(await read(`${root}.json`) ?? 'null')
   if (previous && previous.profile !== config.profile) throw new Error('ODSH_PROFILE_BINDING：请在创建会话的原 profile 中续接。')

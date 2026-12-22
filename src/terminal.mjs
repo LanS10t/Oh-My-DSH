@@ -1,5 +1,6 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import path from 'node:path'
+import { homedir } from 'node:os'
 
 function findBun(env, configured) {
   const exe = process.platform === 'win32' ? 'bun.exe' : 'bun'
@@ -31,7 +32,7 @@ export function settingsFor(input = {}, env = process.env) {
   const models = new Map()
   if (Object.hasOwn(routes, 'omp')) issues.push('omp 是默认模型别名，请给 OHMYDSH_ROUTES 中的路由另取名称。')
   const catalog = Object.entries(routes).filter(([id]) => id !== 'omp')
-  if (!catalog.length || input.model || env.OHMYDSH_MODEL) catalog.push(['omp', { model: input.model ?? env.OHMYDSH_MODEL, keyEnv: 'OHMYDSH_API_KEY' }])
+  if (input.model || env.OHMYDSH_MODEL) catalog.push(['omp', { model: input.model ?? env.OHMYDSH_MODEL, keyEnv: 'OHMYDSH_API_KEY' }])
   for (const [id, entry] of catalog) {
     if (!/^[\w.-]+$/.test(id) || !/^OHMYDSH_(?:API_KEY|KEY_[A-Z0-9_]+)$/.test(entry?.keyEnv ?? '')) {
       issues.push('OHMYDSH_ROUTES 每项需含 model 和独立的 keyEnv（OHMYDSH_KEY_名称）。')
@@ -44,15 +45,16 @@ export function settingsFor(input = {}, env = process.env) {
     else issues.push('请设置 OHMYDSH_MODEL 为 OMP 目录中的 provider/id，或提供不含密钥的自定义模型 JSON。')
   }
   const { model, keyEnv } = models.get(selected) ?? {}
-  if (!model && !issues.length) issues.push('请用 OHMYDSH_ROUTE 选择已配置路由。')
-  if (!env[keyEnv ?? 'OHMYDSH_API_KEY']) issues.push(`请在当前终端安全设置 ${keyEnv ?? 'OHMYDSH_API_KEY'}，勿写入 profile。`)
+  const legacy = Boolean(input.model || input.routes || env.OHMYDSH_MODEL || env.OHMYDSH_ROUTES || env.OHMYDSH_ROUTE)
+  if (input.independent && !model && !issues.length) issues.push('请切回 DSH 模型，或用 OHMYDSH_ROUTE 选择已配置的旧版路由。')
+  if (input.independent && keyEnv && !env[keyEnv]) issues.push(`请在原终端安全设置 ${keyEnv}，勿写入 profile。`)
   const bun = findBun(env, input.bun ?? env.OHMYDSH_BUN)
   if (!bun) issues.push('未找到 Bun。请安装 Bun ≥1.4.4，并将 OHMYDSH_BUN 设为可执行文件绝对路径。')
-  const home = env.DSH_HOME
+  const home = env.DSH_HOME?.trim() || path.join(homedir(), '.dsh')
   const stateDir = input.stateDir ?? env.OHMYDSH_STATE ?? (home && path.join(home, 'storages', 'ohmydsh'))
   if (!path.isAbsolute(home ?? '') || !path.isAbsolute(stateDir ?? '')) issues.push('请将 DSH_HOME 和可选的 OHMYDSH_STATE 设为独立目录的绝对路径。')
   const config = {
-    ...input, model, models, selected, keyEnv, stateDir, bun,
+    ...input, home, legacy, model, models, selected, keyEnv, stateDir, bun,
     sdk: option('OHMYDSH_SDK', 'sdk'), settings: option('OHMYDSH_SETTINGS', 'settings'),
     approvalTools: option('OHMYDSH_APPROVAL', 'approvalTools', true) ?? [],
     thinkingLevel: input.thinkingLevel ?? env.OHMYDSH_THINKING,
@@ -66,7 +68,12 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
 
 用法：& $dsh headless "任务"    或    & $dsh headless --json "任务"
   /omp-status     检查 Bun、沙箱、SDK、模型配置、权限和审批（不请求模型）
-  /omp-models     查看可用模型和当前路由（OHMYDSH_ROUTE）
+  /omp-settings   模型与高级设置，按分组或键查询实际值
+  /omp-import     固定当前 DSH 模型引用，不复制凭据
+  /omp-models     查看模型    /omp-model provider/model  只切换本插件
+  /omp-follow     恢复跟随 DSH 选择和输出参数
+  /omp-set 键 JSON值   修改一项，如 /omp-set compaction.thresholdPercent 75
+  /omp-reset 键   移除一项覆盖，恢复继承
   /omp-audit      最近 30 条工具记录，含拒绝和执行状态
   /omp-tools      查看实际工具、挂载命令    /omp-jobs   后台任务
   /omp-skills     当前技能                  /omp-reload 刷新技能
@@ -76,7 +83,7 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
   同一 ID 的分支共享 agent://、history://、local:// 结果；隔离请用独立工作区并新建会话。
   /omp-name 名称  查看或修改会话名          /omp-thinking 等级  推理强度
   /omp-export     输出完整会话文本（可能含敏感信息）
-  /omp-compact    压缩当前会话，可在命令后添加摘要重点（可能请求模型）
+  /omp-compact [方式] [重点]   原生压缩，如 soft、snapcompact、handoff、spotlight、shake、smolscan
   /omp-help       显示此页，/help 或 /omp 亦可
 
 首次任务：& $dsh headless --permission-mode read-only "读取 README.md，概括安装步骤"
@@ -88,12 +95,12 @@ export function status(config, ctx, agent) {
   const policy = ctx.approval.overrideOf(agent.session) ?? '跟随宿主'
   const model = config.model
   return [
-    'Oh-My-DSH 0.5.0 · 已加载 · Oh My Pi 19.8.2',
+    'Oh-My-DSH 0.6.0 · 已加载 · Oh My Pi 19.8.2',
     config.live ? '当前 SDK 引擎驻留中；切换权限或模型可能重建。' : '当前为冷启动；仅续接已保存的会话，不恢复内核变量和进程。',
     ...(config.recovery ? [config.recovery] : []),
     ...(config.health ? [config.health] : []),
     ...(config.inherited?.length ? [`已保留此会话原有的额外审批：${config.inherited.join('、')}`] : []),
-    `路由：${config.selected} · 模型：${model?.provider && model.id ? `${model.provider}/${model.id}` : '未配置'} · Bun：${config.bun ? '已定位' : '未找到'}`,
+    `路由：${config.selected} · 模型：${config.source ?? (model?.provider && model.id ? `${model.provider}/${model.id}` : '未配置')} · Bun：${config.bun ? '已定位' : '未找到'}`,
     `沙箱：${mode} · 审批：${policy} · 额外需审批：${config.approvalTools.join('、') || '无'}`,
     `项目扩展、MCP、LSP：${config.trusted ? '允许按配置加载' : '默认关闭'} · 工作区技能：按 OMP 设置加载`,
     ...config.issues.map(issue => `- ${issue}`),

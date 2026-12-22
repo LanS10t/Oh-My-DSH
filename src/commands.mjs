@@ -1,3 +1,5 @@
+import { parseCompactArgs } from '@oh-my-pi/pi-coding-agent/session/compaction/registry'
+
 // Keep the upstream Session authoritative. In particular, navigation moves a
 // conversation leaf, never files or the DSH permission/audit history.
 export async function operate(text, session, manager) {
@@ -6,7 +8,12 @@ export async function operate(text, session, manager) {
   const [, action, value] = parsed
   const show = value => JSON.stringify(value ?? null, null, 2)
   switch (action) {
-    case 'compact': return (await session.compact(value)).summary
+    case 'compact': {
+      const parsed = parseCompactArgs(value ?? '')
+      if (parsed.error) throw new Error(parsed.error)
+      if (parsed.mode === 'remote' && session.model?.api === 'ohmydsh-bridge') throw new Error('宿主模型未提供远端压缩，请选择本地方法。')
+      return (await session.compact(parsed.instructions, { mode: parsed.mode })).summary
+    }
     case 'tools': return show({ active: session.getActiveToolNames(), mounted: session.getMountedToolCommandNames(), registered: session.getAllToolNames() })
     case 'skills': return show(session.renderedSkills.map(({ name, description }) => ({ name, description })))
     case 'jobs': return show(session.getAsyncJobSnapshot())
