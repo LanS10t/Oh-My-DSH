@@ -41,6 +41,9 @@ export async function modelChecks({ cwd, dir, dsh, model, start, launch, tool, s
       }
       const prompt = row => row.messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n')
       assert.equal(digest(prompt(first)), digest(prompt(stock)), 'OMP system prompt')
+      assert.equal(digest(prompt(next)), digest(prompt(stockNext)), 'OMP follow-up system prompt')
+      assert.deepEqual(next.tools, first.tools)
+      assert.deepEqual(stockNext.tools, stock.tools)
       assert.equal(next.messages.at(-1).content, stockNext.messages.at(-1).content)
       assert.equal(next.messages.at(-1).tool_call_id, 'call0')
       assert.ok(!events.some(e => e.type === 'request/header' && e.data.header.tools?.length))
@@ -50,6 +53,11 @@ export async function modelChecks({ cwd, dir, dsh, model, start, launch, tool, s
       assert.match(await turn('/omp-models'), /other\/alt-model/)
       assert.match(await turn('/omp-settings 压缩'), /compaction.thresholdPercent = -1/)
       for (const group of ['工具', '循环', '提示', '子任务', '模型']) assert.match(await turn('/omp-settings ' + group), /继承/)
+      assert.match(await turn('/omp-settings lsp.enabled'), /lsp.enabled = true · 继承/)
+      await turn('/omp-set lsp.enabled false')
+      assert.ok(!JSON.parse(await turn('/omp-tools')).registered.includes('lsp'))
+      await turn('/omp-reset lsp.enabled')
+      assert.ok(JSON.parse(await turn('/omp-tools')).mounted.includes('lsp'))
       await turn('/omp-set grep.enabled false')
       await turn('/omp-set temperature 0.2')
       await turn('/omp-set maxTokens 1500')
@@ -90,14 +98,27 @@ export async function modelChecks({ cwd, dir, dsh, model, start, launch, tool, s
       await turn('/omp-set role.task "fixture/local-fixture"')
       await turn('/omp-set includeModelInPrompt false')
       await turn('/omp-set tools.commands false')
+      // eval's session tool list is populated when the Agent prepares a request,
+      // not by normalizedTools() on the cold SDK catalog.
+      sequence()
+      await reference(['dispatch-local-task'], { 'tools.commands': false, includeModelInPrompt: false,
+        modelRoles: { task: 'fixture/local-fixture' } }, { interactivePrompts: true },
+        { ...model, id: 'reasoner', reasoning: true, input: ['text'] })
+      // The original SDK probes reasoning effort support with tool-free arithmetic requests.
+      const requests = trace.filter(r => r.tools?.length)
+      assert.equal(requests.length, 1)
+      const direct = requests[0].tools.map(t => t.function)
       const job = { context: 'local', tasks: [{ name: 'Verifier', task: 'check-local-task', solutionSpace: 'fixed answer' }] }
       sequence([{ tool_calls: [tool('task', job)] }])
       await turn('dispatch-local-task')
       assert.equal(trace[0].reasoning_effort, 'high')
       assert.doesNotMatch(trace[0].messages[0].content, /Model: fixture\/reasoner/)
-      const direct = await reference([], { 'tools.commands': false, includeModelInPrompt: false }, { interactivePrompts: true },
-        { ...model, id: 'reasoner', reasoning: true, input: ['text'] })
-      assert.deepEqual(trace[0].tools.map(t => t.function.name), direct.definitions.map(t => t.name))
+      assert.deepEqual(trace[0].tools.map(t => t.function.name), direct.map(t => t.name))
+      for (const expected of direct) {
+        const spec = trace[0].tools.find(t => t.function.name === expected.name).function
+        assert.equal(spec.description, expected.description, expected.name)
+        assert.deepEqual(spec.parameters, expected.parameters, expected.name)
+      }
       assert.ok(trace.some(r => r.model === model.id && JSON.stringify(r.messages).includes('check-local-task')))
       assert.equal(trace.at(-1).model, 'reasoner')
       assert.match(JSON.stringify(trace.at(-1).messages), /Verifier/)

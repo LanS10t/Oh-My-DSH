@@ -123,10 +123,11 @@ export function registerDispatcher(ctx) {
           if (index + 1 < names.length) value = await dispatch(index + 1, active)
           else {
             check()
-            if (journal.approvalTools.some(item => item === '*' || names.includes(item))) {
+            if (frame.lsp || journal.approvalTools.some(item => item === '*' || names.includes(item))) {
               const outcome = await ctx.approval.request({
                 agent, toolName: frame.tool, callId: id, signal: active,
-                reason: `Oh My Pi: ${frame.tool} ${JSON.stringify(args)}`,
+                reason: `Oh My Pi: ${frame.tool} ${JSON.stringify(args)}` +
+                  (frame.lsp ? `\n本次启动独立语言服务：${frame.lsp.path} · SHA-256 ${frame.lsp.sha256}` : ''),
               })
               if (outcome !== 'allowed-once') throw new Error(`DSH approval: ${outcome}`)
             }

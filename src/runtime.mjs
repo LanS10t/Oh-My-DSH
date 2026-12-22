@@ -99,6 +99,13 @@ export async function openRuntime(request, send, signal, ui, actions) {
     'task.speculativeLaunch': false,
     'mcp.shared': false,
     'lsp.shared': false,
+    'lsp.lazy': true,
+    'lsp.projectConfig': false,
+    'lsp.localBinaries': false,
+    'lsp.workspaceDiagnostics': false,
+    'lsp.diagnosticsOnWrite': false,
+    'lsp.diagnosticsOnEdit': false,
+    'lsp.formatOnWrite': false,
   })
   const auth = await AuthStorage.create(':memory:')
   const registry = new ModelRegistry(auth, undefined, { settings, ignoreLocalModelConfig: true, cacheDbPath: ':memory:' })
@@ -148,7 +155,7 @@ export async function openRuntime(request, send, signal, ui, actions) {
     enableMCP: trusted && sdk.enableMCP !== false, disableExtensionDiscovery: !trusted,
     preloadedCustomToolPaths: trusted ? undefined : [],
     additionalExtensionPaths: trusted ? sdk.additionalExtensionPaths : undefined,
-    enableLsp: trusted && sdk.enableLsp !== false, hasUI: false,
+    enableLsp: sdk.enableLsp !== false, hasUI: false,
     interactivePrompts: !!ui,
     printMode: true, waitShellJobs: sdk.waitShellJobs,
   })
@@ -169,7 +176,7 @@ export async function openRuntime(request, send, signal, ui, actions) {
   // worker has exactly one root. Only a new, policy-checked message may wake
   // one of its saved children; reading a parked history starts no work.
   const revive = createPersistedSubagentReviverFactory({
-    session, authStorage: auth, modelRegistry: registry, settings, enableLsp: trusted && sdk.enableLsp !== false,
+    session, authStorage: auth, modelRegistry: registry, settings, enableLsp: sdk.enableLsp !== false,
   })
   const contract = new Bun.CryptoHasher('sha256').update(JSON.stringify([trusted, sdk, request.settings, ...request.host ? [request.host.roles] : []])).digest('hex')
   const contracts = new Map(request.snapshot?.contracts ?? [])

@@ -23,7 +23,7 @@ const { session } = await createAgentSession({
   skills: skills.filter(s => s.name === 'fixture-skill'),
   contextFiles: files.filter(f => f.path === join(cwd, 'AGENTS.md')),
   sessionManager: SessionManager.create(cwd, undefined, new MemorySessionStorage()),
-  getApiKey: () => 'local-only', printMode: true, hasUI: false, enableLsp: false,
+  getApiKey: () => 'local-only', printMode: true, hasUI: false,
   disableExtensionDiscovery: true, enableMCP: false, preloadedCustomToolPaths: [], ...config,
 })
 try {

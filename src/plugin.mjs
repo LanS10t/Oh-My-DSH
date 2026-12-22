@@ -214,12 +214,16 @@ export function apply(ctx, input) {
         if (inheritedFull) current.issues.push('此会话保存了全权限，已阻止自动沿用。请显式使用 --permission-mode read-only 或 workspace-write。')
         if (command === '/omp-status') {
           current.live = pool?.live(agent) ?? false
+          current.settings = effective(config, data)
           current.recovery = !current.live && recoveryNotice(log?.snapshot, policy.mode === 'read-only')
           if (current.bun && !inheritedFull) {
             try {
               const timeout = AbortSignal.any([signal, AbortSignal.timeout(25000)])
               for await (const frame of execute(ctx, agent, current, { probe: true }, timeout)) {
-                if (frame.type === 'healthy') current.health = `Bun ${frame.version} · 沙箱、工作区和 OMP SDK 检查通过`
+                if (frame.type === 'healthy') {
+                  current.health = `Bun ${frame.version} · 沙箱、工作区和 OMP SDK 检查通过`
+                  current.enforcement = frame.enforcement
+                }
               }
             } catch (error) { current.issues.push(error.message) }
           }
@@ -240,7 +244,7 @@ export function apply(ctx, input) {
           interactive: !!pool && !!ctx.get('userQuestions') && (process.env.OHMYDSH_INTERACTIVE ?? (profile === 'web' ? '1' : '0')) === '1',
           ...(independent ? { apiKey: process.env[config.keyEnv] } : { host: config.host }),
           settings: Object.keys(data.overrides).length ? effective(config, data) : config.settings,
-          sdk: config.sdk, trusted: config.trusted === true,
+          sdk: config.sdk, trusted: config.trusted === true, lsp: config.lsp,
           thinkingLevel: independent ? options.reasoningEffort ?? config.thinkingLevel : config.host.routes[config.host.primary].reasoningEffort,
           maxTokens: independent ? options.maxTokens : config.host.routes[config.host.primary].maxTokens,
           temperature: data.overrides.temperature === -1 ? undefined : data.overrides.temperature ?? options.temperature,

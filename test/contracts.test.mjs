@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { inputFor } from '../src/plugin.mjs'
 import { registerDispatcher } from '../src/dispatch.mjs'
 import { execute } from '../src/channel.mjs'
+import { languageService, verifiedServer } from '../src/lsp.mjs'
+import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const signal = new AbortController().signal
@@ -50,6 +52,21 @@ test('replay, changed identity, changed policy, rewritten arguments, cancellatio
     await assert.rejects(dispatch(local, signal, policy, frame, () => { calls++; return { ok: true, text: 'ok' } }, { audit() {}, approvalTools: ['write'] }))
     assert.equal(calls, scenario === 'replay' ? 1 : 0, scenario)
   }
+})
+
+test('LSP fails closed without full confinement, an operator pin and a per-call grant', async () => {
+  const lsp = { path: await realpath(process.execPath), sha256: '0'.repeat(64), fileTypes: ['.js'] }
+  const hover = { action: 'hover', file: 'sample.js' }
+  for (const enforcement of [undefined, 'partial', 'unknown']) {
+    const service = languageService({ lsp, enforcement })
+    await assert.rejects(service.run('call', hover, true), /ODSH_LSP.*partial/)
+  }
+  const service = languageService({ lsp, enforcement: 'full' })
+  await assert.rejects(service.run('call', hover, false), /没有本次启动授权/)
+  await assert.rejects(service.run('call', { action: 'diagnostics', file: '*' }, true), /全库检查/)
+  await assert.rejects(service.spawn(), /没有本次启动授权/)
+  await assert.rejects(verifiedServer(lsp, [resolve(lsp.path, '..')], signal), /可写目录|独立文件/)
+  await assert.rejects(verifiedServer(lsp, [], signal), /SHA-256|独立文件/)
 })
 
 test('an unavailable DSH sandbox cannot fall back to a raw process', async () => {

@@ -1,4 +1,5 @@
 import { questionUI } from './questions.mjs'
+import { languageService, loadLsp } from './lsp.mjs'
 import { createInterface } from 'node:readline'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,9 +49,17 @@ try { process.chdir(request.cwd) } catch {
 // Pin direct, mounted command and programmatic eval dispatch separately.
 // Private tool arguments stay on this side of the channel.
 let installed = false, mounted = false, bridged = false, revival = false
+const lsp = languageService(request)
+globalThis.__ohmydshLsp = Object.freeze({ config: lsp.config, spawn: lsp.spawn })
+const lspSources = new Set()
 Bun.plugin({
   name: 'ohmydsh-tool-boundary',
   setup(builder) {
+    builder.onLoad({ filter: /[\\/]pi-coding-agent[\\/]src[\\/]lsp[\\/](config|tool|client)\.ts$/ }, async source => {
+      const result = await loadLsp(source)
+      lspSources.add(source.path.split(/[\\/]/).at(-1))
+      return result
+    })
     // Some pnpm installs omit the zero-byte 19.8.2 dashboard archive. Match
     // the published empty text asset exactly, without touching node_modules.
     builder.onResolve({ filter: /^\.\/embedded-client\.generated\.txt$/ }, ({ importer, path }) => {
@@ -134,11 +143,13 @@ globalThis.__ohmydshDispatch = (tool, args, instance, wire) => async (...params)
       actions.delete(id)
     }
   }
-  await wait({ type: 'call', tool, wire, input: args })
+  const grant = await wait({ type: 'call', tool, wire, input: args })
   let result, failure
   try {
     params[2]?.throwIfAborted()
-    result = await instance.execute(...params)
+    result = tool === 'lsp'
+      ? await lsp.run(id, args, grant.launchLsp, () => instance.execute(...params))
+      : await instance.execute(...params)
   } catch (error) { failure = error }
   if (request.readOnly && tool === 'read' && typeof args.path === 'string' && !failure) {
     const id = /^agent:\/\/([\w.-]+)(?:[/?#]|$)/i.exec(args.path)?.[1]
@@ -161,9 +172,10 @@ let runtime
 try {
   const { openRuntime } = await import('./runtime.mjs')
   if (!installed || !mounted || !bridged || !revival) throw new Error('OMP dispatch interception unavailable')
+  if (lspSources.size !== 3) throw new Error('OMP LSP isolation unavailable')
   if (request.probe) {
     const values = request.inspect ? (await import('./setting-values.mjs')).inspectSettings(request) : undefined
-    send({ type: 'healthy', version: Bun.version, values })
+    send({ type: 'healthy', version: Bun.version, values, enforcement: request.enforcement })
   } else {
     runtime = await openRuntime(request, send, controller.signal, request.interactive ? questionUI(send, actions) : undefined, actions)
     let turn = request

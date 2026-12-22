@@ -13,8 +13,8 @@ async function launch(ctx, config, signal, policy) {
   if (!path.isAbsolute(config.bun ?? '')) throw new Error('OHMYDSH_BUN must reference an absolute Bun executable')
   const command = [config.bun, '--no-env-file', '--no-install', worker]
   // Never attempt a second, unconfined launch after any sandbox error.
-  const argv = policy.mode === 'danger-full-access'
-    ? command : (await ctx.sandbox.confine(command, policy, signal)).argv
+  const { argv, enforcement } = policy.mode === 'danger-full-access'
+    ? { argv: command } : await ctx.sandbox.confine(command, policy, signal)
   signal.throwIfAborted()
   // DSH merges overrides onto a scrubbed parent. Tombstone every unlisted
   // name too: neither application credentials nor route config go into Bun.
@@ -25,7 +25,7 @@ async function launch(ctx, config, signal, policy) {
     argv, env, cwd: path.dirname(worker), graceMs: 1000,
     stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
   })
-  const engine = { child, tag: randomUUID(), exited: false }
+  const engine = { child, tag: randomUUID(), exited: false, enforcement }
   const closed = child.done.then(result => result.exitCode, error => {
     engine.error = error
     return null
@@ -135,6 +135,8 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
     let result
     let admitted = false
     try {
+      // Only this host can grant a launch. Never accept a worker-supplied pin.
+      frame.lsp = frame.tool === 'lsp' && frame.input?.action !== 'status' && engine.enforcement === 'full' ? request.lsp : undefined
       const outcome = await dispatch(agent, signal, policy, frame, async toolSignal => {
         toolSignal.throwIfAborted()
         admitted = true
@@ -143,7 +145,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
         const stop = () => { failure = new Error('DSH tool canceled'); cancel() }
         toolSignal.addEventListener('abort', stop, { once: true })
         try {
-          send({ type: 'run', id: frame.id })
+          send({ type: 'run', id: frame.id, launchLsp: frame.lsp ? true : undefined })
           result = await completion.promise
           return result
         } finally {
@@ -164,7 +166,8 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
     }
   }
   try {
-    send({ ...request, type: 'turn', resident: !!pool, cwd: policy.workspaceRoot, tag, readOnly: policy.mode === 'read-only' })
+    send({ ...request, type: 'turn', resident: !!pool, cwd: policy.workspaceRoot, tag, readOnly: policy.mode === 'read-only',
+      enforcement: engine.enforcement, extraRoots: policy.additionalWritableRoots ?? [] })
     for (;;) {
       const { value: line, done } = await output.next()
       if (done) break

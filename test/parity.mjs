@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // bundle independently. The keys must equal OMP's actual factory exports.
 const limits = {
   security_scan: 'status error only', debug: 'stock DAP replies; Windows host EPERM', github: 'CLI stream double', gitlab: 'CLI stream double',
-  find: 'actual fixture file and loopback judge', lsp: 'stock hover; Windows host EPERM', web_search: 'loopback SearXNG',
+  find: 'actual fixture file and loopback judge', lsp: 'stock hover; host status, approval and confinement boundary', web_search: 'loopback SearXNG',
   memory_edit: 'scoped update + recall', retain: 'local mnemopi', recall: 'retrieval + update', reflect: 'local factual synthesis',
   learn: 'local lesson', manage_skill: 'create, duplicate, delete', think: 'Anthropic fixture', yield: 'submit + next prompt',
   goal: 'guided mode create/get/complete', video_read: 'no video attachment; unknown id only', ast_edit: 'commit/discard proposals',

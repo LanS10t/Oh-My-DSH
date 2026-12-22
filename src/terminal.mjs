@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import path from 'node:path'
 import { homedir } from 'node:os'
+import { lspBlock } from './lsp.mjs'
 
 function findBun(env, configured) {
   const exe = process.platform === 'win32' ? 'bun.exe' : 'bun'
@@ -56,6 +57,7 @@ export function settingsFor(input = {}, env = process.env) {
   const config = {
     ...input, home, legacy, model, models, selected, keyEnv, stateDir, bun,
     sdk: option('OHMYDSH_SDK', 'sdk'), settings: option('OHMYDSH_SETTINGS', 'settings'),
+    lsp: option('OHMYDSH_LSP', 'lsp'),
     approvalTools: option('OHMYDSH_APPROVAL', 'approvalTools', true) ?? [],
     thinkingLevel: input.thinkingLevel ?? env.OHMYDSH_THINKING,
     trusted: input.trusted ?? env.OHMYDSH_TRUSTED === 'true',
@@ -76,6 +78,7 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
   /omp-reset 键   移除一项覆盖，恢复继承
   /omp-audit      最近 30 条工具记录，含拒绝和执行状态
   /omp-tools      查看实际工具、挂载命令    /omp-jobs   后台任务
+  /omp-set lsp.enabled false  关闭 LSP；/omp-reset lsp.enabled 恢复。Windows rc.4 仅可查询状态。
   /omp-set tools.commands false  把可发现工具从 Bash 挂载改为独立声明；/omp-reset tools.commands 恢复原生默认
   /omp-skills     当前技能                  /omp-reload 刷新技能
   /omp-stats      会话统计                  /omp-todo   任务面板
@@ -103,7 +106,8 @@ export function status(config, ctx, agent) {
     ...(config.inherited?.length ? [`已保留此会话原有的额外审批：${config.inherited.join('、')}`] : []),
     `路由：${config.selected} · 模型：${config.source ?? (model?.provider && model.id ? `${model.provider}/${model.id}` : '未配置')} · Bun：${config.bun ? '已定位' : '未找到'}`,
     `沙箱：${mode} · 审批：${policy} · 额外需审批：${config.approvalTools.join('、') || '无'}`,
-    `项目扩展、MCP、LSP：${config.trusted ? '允许按配置加载' : '默认关闭'} · 工作区技能：按 OMP 设置加载`,
+    `项目扩展、MCP：${config.trusted ? '允许按配置加载' : '默认关闭'} · 工作区技能：按 OMP 设置加载`,
+    `LSP：${config.sdk?.enableLsp === false || config.settings?.['lsp.enabled'] === false ? '已关闭' : lspBlock(config.enforcement, config.lsp) ?? '按需启动；逐次审批并校验服务端。'}`,
     ...config.issues.map(issue => `- ${issue}`),
     config.issues.length ? '设置完成后重新运行 /omp-status。' : '配置已就绪，尚未联网验证。用 /omp-help 查看用法。',
   ].join('\n')
