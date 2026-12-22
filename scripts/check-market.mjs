@@ -29,6 +29,8 @@ const from = stable(published.version)
 const to = stable(pkg.version)
 const changed = to.findIndex((part, i) => part !== from[i])
 assert.ok(changed >= 0 && to[changed] > from[changed], `版本必须高于 ${published.version}`)
+// 不能用另一条历史上的较低版本替代真正的公开基线。
+git('merge-base', '--is-ancestor', previous, head)
 for (const entry of [lock, lock.packages['']]) {
   assert.equal(entry.name, pkg.name)
   assert.equal(entry.version, pkg.version, '请同步 npm-shrinkwrap.json 版本')
