@@ -1,9 +1,22 @@
-# Oh-My-DSH 0.5.0 功能矩阵
+# Oh-My-DSH 0.6.0 功能矩阵
 
 上游统一指 [OMP 19.8.2 的固定提交](https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages)：`C` = `coding-agent/src/`，`A` = `agent/src/`，`P` = `ai/src/`。`D` 指 DSH 0.3.0-rc.4（历史验收为 rc.3）的 `@deepseek-ai/dsh-` 各模块。`src/` 为本插件。详细版本和运行时来源见 [UPSTREAM.md](UPSTREAM.md)。
 
 - **对照**：`test/reference.mjs` 直接加载未改写的 OMP SDK；`test/host.mjs` 将本次 tarball 解包、关联已安装的固定依赖，用独立 DSH_HOME 离线 `plugin add`，调用真实 DSH。两侧同模型描述、同工作区、同隔离选项、同合成 SSE。用 SHA-256 比较逐条消息、全量工具定义和其他字段，不输出请求正文。不是完整联网安装或原版 TUI 的对照。
 - **宿主**：`npm run test:host` 经 DSH 原生服务执行并检查效果。**契约**：`npm test` 验证生命周期边界，非宿主端到端。**复用**：由运行时实际选择或执行，但未单独做成功用例，不能计作验证通过。**缺口**：无对应宿主实现或未复现同等行为。
+
+## 0.6.0 宿主模型与原生设置
+
+- **选择**：安装不会更改宿主默认模型。Web 和 `sdk-preset` 按实际挂载的预设启用。无预设的 `headless` 专供本插件，保留旧显式环境路由；普通 `sdk` 不自动接管已有模型。隔离验收使用 Desktop 随附 CLI 的 Web，不操作常用桌面。升级前的独立路由续接仍需原配置；换到宿主模型请新建会话。
+- **工具与提示**：OMP 的 `createAgentSession` 决定实际工具、挂载、提示、子任务及工具返回。宿主外层不声明另一套工具，也不转发标题请求。`tools.commands` 默认 `true`；关掉后以原生独立 schema 发送。问答服务、平台依赖、模型能力及扩展信任会改变工具集合；不按固定数量判定一致。`read`、嵌套及同名命令仍经过宿主审批。DSH 界面自己的上下文、用量与命令记录不是 OMP 请求正文。
+- **声明差异**：无扩展的文本模型，SDK 非交互主请求为 `read bash edit eval glob grep task wait todo web_search write`；Web 有问答服务时多 `ask`。两者将 `ast_edit debug lsp` 挂载，`resolve reject report_issue` 为特殊命令，非丢失的 DSH 工具。关掉挂载且启用问答时原生 SDK 独立声明 18 项。`propose`、`goal` 和实验工具等的注册不等于当前轮可用。
+- **语言服务**：保留默认 `lsp` 工具和原生 schema；`/omp-set lsp.enabled false` 可关闭。`OHMYDSH_TEST_GROUP=editors` 的 `test/host.mjs --tools` 分开测独立原版协议 hover、插件状态、审批拒绝、服务不可用、写入及显式关闭。Windows rc.4 的 `windows-acl` 自报 `partial`，允许状态查询，拒绝启动外部服务。独立原版 hover 不能证明插件能启动；仅宿主明确报告 `full`、固定 SHA-256 可信独立服务和逐次批准时才允许指定文件调用，未实机验证 `full`。不采用项目配置、插件、本地搜索、共享代理、写后或全库自动执行。
+- **模型**：引用 DSH 原 provider/model 和适配器，宿主负责协议、鉴权和模型能力。`/omp-import` 固定当前引用，`/omp-follow` 清除主模型、推理、温度和输出上限覆盖。`role.task`、`role.smol`、`role.slow`、`role.plan`、`role.tiny` 仅授权相应原生角色，不强制每轮调用；由 `/omp-reset role.task` 等单独恢复。模型路由分开恢复 OMP 快照；同一路由换账号无法自动识别。切换期间若 DSH 自己先拒绝压缩，回原模型核实历史与已执行操作，另开会话，不重放请求。
+- **高级设置**：`/omp-settings 模型|工具|压缩|循环|子任务|提示`（任选一个分组）。原生定义来自 `C config/registry.ts`、`C session/settings.ts`、`C tools/settings.ts`、`C task/settings.ts`。覆盖存于本插件当前 profile；按键重置恢复继承，不等于删除历史。原生参数包括编辑匹配、读文件截断、检索与工具开关、循环保护、重试预算、异步作业、任务并发与深度、提示风格和工作区树。DSH 外层消息队列、适配器重试及协议不由内层设置替换；不开放任意 endpoint、凭据、权限、跨实例、TUI 外观、自动换商或原生登录。受限环境不启用共享服务、推测性子任务或工作线程。
+- **压缩**：`C session/compaction/registry.ts` 的模式解析与自动选择，`soft`、`snapcompact`、`handoff`、`spotlight`、`shake`、`smolscan` 仍有各自前提。显式 `remote` 不适用于 DSH 授权桥。固定 token 与百分比阈值、保留量、摘要上限、异步策略及中途压缩在「压缩」分组。`/omp-context` 查看 OMP 自身计量，宿主 `/compact` 不是替代品。
+- **对照入口**：`node test/host.mjs --models` 检查工具名称、描述、schema、系统提示、回送、模型和压缩。`OHMYDSH_FREEHAND_TGZ` 指向已校验的 0.2.0 包（SHA-256 `06a0293b22d95c95257403ecec982107986f98eff169bfbb081ca7710ba8fa98`）时，`node test/host.mjs --coexist` 加测双向安装、历史、拒绝及移除。FreeHand 保留微软循环，采用关闭工具挂载和启用 LSP 的 OMP 集合，不能用本插件默认集合替代对照。
+
+以下为历史版本当时的分级证据，不表示 0.6.0 已重新执行所有场景。
 
 ## 0.5.0 新增 22 项对照：Windows x64，DSH 0.3.0-rc.4
 

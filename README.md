@@ -1,233 +1,154 @@
 # Oh-My-DSH
 
-Oh-My-DSH 是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的非官方 DeepSeek Harness（DSH）插件。它在 DSH 托管的 Bun 子进程中直接运行 Oh My Pi SDK 主会话，不把任务委派给 `omp` CLI。受限模式由 DSH 沙箱启动；工具调用经 DSH 权限检查并按配置审批，交互问答由宿主转发。
+**中文** | [English](README.en.md)
 
-**已有用户**：原 Ohmydsh 的包名、预设 ID 和 provider ID 仍为 `ohmydsh`。无需更改 `ohmydsh/omp` 路由、`OHMYDSH_*` 环境变量、`/omp-*` 命令或迁移会话目录。Web 预设和模型分组现在显示为 **Oh-My-DSH**。
+Oh-My-DSH 是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的非官方 DeepSeek Harness（DSH）原生插件。它在 DSH 托管的 Bun 子进程中直接运行 Oh My Pi SDK 主会话，保留 Oh My Pi 的工具循环、提示体系与上下文压缩，同时把工具调用与会话权限接入 DSH 审批和沙箱管线（并非外调 `omp` CLI）。
 
-> **安全提醒**：处理敏感项目或切换供应商/身份时，新开终端，换全新的 `DSH_HOME` 和独立工作区，安装后**新建会话**，不要传旧 ID。同一 `DSH_HOME` 下即使换了 profile，宿主历史依然共享，不算安全边界。
+> 本文适用于 **0.6.0 本地包**，未推送或发布。请勿用 GitHub 的 0.5.0 版本验证这些新命令。已有独立路由见[高级参考](#高级参考按需展开)。
 
-## 开始前的准备
+## 它能做什么，和 `dsh-full-freehand` 怎么选？
 
-- Windows x64，已安装 **DSH Desktop 随附 CLI `0.3.0-rc.4`**（`rc.3` 有早期回归记录，其他构建不保证）、**Node.js ≥22**、**Bun ≥1.4.4** 和 **npm**（从源码构建另需 **Git**）。
-- 使用普通继承权限的新目录；不要把 `DSH_HOME` 放进可写工作区或 `mkdir(0700)` 这类私有父目录下。
-- 裸 `.tgz` 不含依赖树，**首次安装通常需要联网访问 npm 或批准的内网镜像**；完全断网见文末折叠的离线安装。
+- **适合选 Oh-My-DSH**：想在 DSH 里直接用完整的 **Oh My Pi 19.8.2 原生主循环、系统提示与工具体系**（代码读写、编辑、检索、终端、子任务、对话树分支、OMP 上下文摘要等），并且希望沿用 DSH 里已配置好的模型与权限审批。
+- **适合选 [dsh-full-freehand](https://github.com/LanS10t/dsh-full-freehand)**：更看重 **Microsoft FreeHand 的运行循环与可编辑对话记录（`transcript.json`）**，或需要切换到微软原版纯 Bash 模式。
+- 两者可以装在同一个 DSH profile 里并存，新建会话时按需切换预设即可。
 
-## 最短上手路径（Windows PowerShell）
+## 安装与第一次使用
 
-### 可选：构建本地安装包（从 GitHub 直装可跳过）
+### 环境与安装依赖（首次安装）
 
-```powershell
-git clone https://github.com/LanS10t/Oh-My-DSH.git
-if ($LASTEXITCODE) { throw '克隆失败' }
-Set-Location .\Oh-My-DSH -ErrorAction Stop
-npm.cmd ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/
-if ($LASTEXITCODE) { throw '依赖安装失败' }
-npm.cmd test
-if ($LASTEXITCODE) { throw '契约测试失败' }
-npm.cmd run build
-if ($LASTEXITCODE) { throw '打包失败' }
-Set-Location .\dist -ErrorAction Stop
-```
+- **DeepSeek Harness**：已安装 DSH Desktop 及其随附 CLI `resources\runtime\cli\bin\dsh.cmd`（本地验证环境：Windows x64、DSH `0.3.0-rc.4`）
+- **Node.js** `>= 22`
+- **Bun** `>= 1.4.4`（可执行文件须在宿主环境可发现；找不到时可在 `OHMYDSH_BUN` 中填 `bun.exe` / `bun` 的绝对路径）
+- **依赖获取**：裸 `.tgz` 不含依赖树，首次安装需要可访问 npm（或批准的内网镜像），或提前备妥依赖，不支持无缓存裸包全离线安装。
 
-产物是 `ohmydsh-0.5.0.tgz` 和 `.sha256`。继续在 `dist` 目录操作（单看包内说明：`tar -xOf .\ohmydsh-0.5.0.tgz package/README.md`）。
+### 1. 安装插件
 
-### 1. 安装到隔离环境并体检（无需模型密钥）
-
-默认从 GitHub 直装。若使用上一步的本地包，将 `$pkg` 赋值行替换为 `$pkg = (Resolve-Path '.\ohmydsh-0.5.0.tgz').Path`，用 `Get-FileHash $pkg -Algorithm SHA256` 核对摘要。若 `dsh.cmd` 不在 PATH 里，按提示输入其绝对路径。记下打印出的 `DSH_HOME`，之后续接和卸载都要用同一目录。
+先在终端里指定 DSH CLI 路径 `$dsh` 和插件来源 `$pkg`，再装入目标 profile（Desktop 对应 Web 界面用 `web`，CLI 场景可替换为 `headless` 或 `sdk-preset`）：
 
 ```powershell
-$dsh = (Get-Command dsh.cmd -ErrorAction SilentlyContinue).Source
-if (!$dsh) { $dsh = Read-Host 'Desktop 安装目录下 resources\runtime\cli\bin\dsh.cmd 的绝对路径' }
-if (!(Test-Path -LiteralPath $dsh -PathType Leaf)) { throw '未找到 dsh.cmd' }
-$env:DSH_CLI = (Resolve-Path -LiteralPath $dsh).Path
-$env:DSH_HOME = Join-Path $env:LOCALAPPDATA ('Oh-My-DSH-' + [guid]::NewGuid())
-$env:DSH_HOME
-$pkg = 'github:LanS10t/Oh-My-DSH'
-& $dsh plugin --profile headless add $pkg --registry=https://registry.npmjs.org/ --ignore-scripts
-if ($LASTEXITCODE) { throw '安装失败，请检查网络或参阅文末离线安装' }
-& $dsh headless /omp-status
+# $dsh：DSH Desktop 随附 CLI 的绝对路径（如已在 PATH 中可直接用 dsh.cmd）
+$dsh = '<DSH Desktop 安装目录>\resources\runtime\cli\bin\dsh.cmd'
+# 在本地安装包所在目录执行；先核对 SHA-256
+$pkg = (Resolve-Path '.\ohmydsh-0.6.0.tgz').Path
+Get-FileHash $pkg -Algorithm SHA256
+
+& $dsh plugin --profile web add $pkg --ignore-scripts
 ```
 
-看到 `Oh-My-DSH 0.5.0 · 已加载 · Oh My Pi 19.8.2`、**Bun 版本**和 **`沙箱、工作区和 OMP SDK 检查通过`** 即为正常；此时提示缺模型和密钥属于预期行为。找不到 Bun 时，把 `$env:OHMYDSH_BUN` 设为可信 `bun.exe` 的绝对路径（不是 `.cmd`）。终端变量不会自动传给已运行的 Desktop 实例。
+> 安装后请**重启对应的 DSH 宿主实例**并新建会话，确保插件生效。
 
-### 2. 配置模型和密钥
+### 2. 开启第一个会话
 
-下例使用 Oh My Pi 内置目录中的 DeepSeek 路由，不读取你原有 OMP 密钥库。切勿把密钥写进命令参数、模型 JSON、Git 或截图。
+1. 重启后打开 DSH Web，点**新建会话**，选择可信工作区。
+2. 在输入框上方的「标准模式」菜单选择 **Oh-My-DSH**（预设 ID 为 `ohmydsh`），它是预设，不是模型。
+3. 保留右下角的模型，或点模型名 →「模型」选择 DSH 已配置的模型。不需要另启插件 provider 或重复填写 API Key。换预设请新建会话。
+4. 输入 `/omp-` 可见中文指令。先发下列命令查看帮助；空白页可能要发第一条普通消息后才显示指令回执。再用 `/omp-status` 检查沙箱和运行时。
+
+```text
+/omp-help
+```
+
+也可以在只读模式下试一个简单任务，例如：`读取 README.md，列出安装和常用命令`。
+
+> **安全提醒**：跨敏感项目、换供应商或跨信任域时，请使用独立 `DSH_HOME` 与工作区，并**新建会话**；不要把旧会话 ID 直接续接到不同模型或预设上。
+
+## 模型管理：默认跟随、一键导入与单独细调
+
+### 默认跟随 vs. 一键导入
+
+| 方式 | 行为 | 适用场景 |
+|---|---|---|
+| **默认跟随 DSH 模型** | 直接沿用当前 DSH 会话选中的模型；你在 DSH 切换模型时，Oh-My-DSH 自动跟随。 | 日常使用，零额外配置。 |
+| **一键导入并固定引用**（`/omp-import`） | 将当前 DSH 会话所选模型的引用固定下来（仅保存引用，**不保存原始凭据**），后续即使 DSH 外层切换默认模型，也按你的选择运行。 | 想为 Oh-My-DSH 固定常用主力模型，或做单独覆盖。 |
+
+- **查看可用模型列表**：`/omp-models`
+- **持久覆盖主模型**：`/omp-model provider/model`。宿主选择器仍显示 DSH 自己的选择；看 `/omp-settings` 确认实际模型。
+- **恢复跟随 DSH 当前模型**：`/omp-follow`，也会移除推理、温度和输出上限覆盖。其他设置按键重置。
+- **生效范围**：同一 DSH_HOME 的本插件、同一 profile，下一轮生效。改变模型、权限或运行参数会重建内核；主模型按 provider/model 分开续接，不跨路由搬运历史。DSH 不向插件公开账号身份，同一路由换账号请使用新会话和独立 HOME。若指定子任务模型，任务内容将交给相应提供商。
+
+> 协议转换与鉴权继续由 DSH 对应的原模型提供商负责；插件不保存、不导出你的原始 API Key。配置按插件及 profile 隔离；切换模型时建议分开续接，避免把旧对话历史发给不期望的供应商。
+
+## 上下文压缩与恢复默认
+
+Oh-My-DSH 维护 Oh My Pi 自身的上下文与对话树：
+
+- **查看上下文占用与构成**：`/omp-context`
+- **手动触发 OMP 摘要压缩**：`/omp-compact`（可附带保留重点，如 `/omp-compact 保留接口变更和未完成项`；可能发起一次模型请求，DSH 自身的 `/compact` 不能替代）
+- **查看当前实际启用的工具**：`/omp-tools`
+- **工具不是固定清单**：OMP 默认把部分工具（如 `ast_edit`、`debug`、`lsp`）挂载为 Bash 命令。`/omp-tools` 分列活跃、挂载与注册工具。`/omp-set tools.commands false` 改为独立声明，`/omp-reset tools.commands` 恢复。Web 有问答服务时默认开放 `ask`；SDK 客户端若实现问答可在启动前设置 `OHMYDSH_INTERACTIVE=1`。项目扩展、MCP 默认关闭。
+- **语言服务**：`/omp-status` 查看可用条件；`/omp-set lsp.enabled false` 关闭，`/omp-reset lsp.enabled` 恢复继承。**Windows DSH 0.3.0-rc.4 只支持查状态，不会启动外部语言服务器**：沙箱报告 `partial`。普通读写不依赖 LSP。
+- **压缩方法**：例如 `/omp-compact soft`；自动顺序用 `/omp-set compaction.methodOrder ["snapcompact","soft"]`。`/omp-settings 压缩` 查看选项。`thresholdTokens` 为正数时优先，`-1` 为自动；默认列表中的 `remote` 在宿主授权路径不可用，不能显式选择。会话太短时不会强制丢弃近期消息。
+
+### 调整设置与恢复默认（短例）
+
+所有可调选项都可以在会话里直接查看、修改和恢复，不需要手工改源码或 profile 文件：
+
+```text
+# 1. 查看当前配置入口（或按分组/键名过滤）
+/omp-settings
+/omp-settings compaction
+
+# 2. 调低自动压缩触发阈值、临时关闭 grep 工具
+/omp-set compaction.thresholdPercent 75
+/omp-set grep.enabled false
+
+# 3. 恢复单个键为默认值
+/omp-reset grep.enabled
+```
+
+> 完整可调项（涵盖 OMP 19.8.2 门控工具、提示、压缩顺序与阈值、工具行为、子任务、循环与重试等）请在插件内运行 `/omp-settings` 查看。出于安全边界，插件**不开放**跨实例通信、宿主权限覆写、原始凭据、网络地址和 TUI 外观项。
+
+## 常用命令速查
+
+| 命令 | 说明 |
+|---|---|
+| `/omp-help` | 查看命令清单与基本用法 |
+| `/omp-import` | 固定当前 DSH 模型引用（不复制凭据） |
+| `/omp-models` | 列出可用模型 |
+| `/omp-model provider/model` | 切换或覆盖当前使用的模型 |
+| `/omp-follow` | 恢复默认跟随 DSH 当前模型 |
+| `/omp-tools` | 查看实际生效的工具列表 |
+| `/omp-context` | 查看当前上下文占用与拆解 |
+| `/omp-compact [重点]` | 按 OMP 策略执行上下文摘要压缩 |
+| `/omp-settings [分组或键]` | 查看当前生效的高级设置 |
+| `/omp-set 键 JSON值` | 修改单个设置项（例如 `/omp-set compaction.thresholdPercent 75`） |
+| `/omp-reset 键` | 将单个设置项恢复为默认值 |
+
+> 完整命令（含会话树 `/omp-tree`、`/omp-branch`、任务/统计/审计等）以插件内 `/omp-help` 输出为准。
+
+## 使用须知与限制
+
+- **宿主与权限边界**：DSH 负责外层消息排队、沙箱与工具审批；受限模式下整个 Bun 引擎运行在 DSH 沙箱内。插件不是 Oh My Pi 完整 CLI/TUI 的 1:1 复刻，不提供 ACP/RPC、扩展市场或登录向导。
+- **取消与停止**：中断任务不会回滚已经写入磁盘的文件；请依靠 Git 或备份恢复修改。
+- **外部服务**：Windows 可能拒绝 DAP 等子进程管道，勿升权。LSP 不读项目定义、插件或本地可执行项，不自动下载、不做写后启动或全库检查。只接受宿主受限沙箱明确报告 `full`、逐次批准的指定文件请求；未知、`partial` 或全权限均拒绝启动。该 `full` 路径未在本机实测。
+- **管理员选配**：仅在上述 `full` 环境，管理员可在启动 DSH 前将 `OHMYDSH_LSP` 设为 JSON 对象：`path` 为可写根和项目外可信独立服务的真实绝对路径，`sha256` 为已核准的 64 位十六进制摘要，`fileTypes` 如 `[".ts",".js"]`，可选 `stdio:true` 追加 `--stdio`。仅用已审核、不加载项目代码或插件、不下载依赖的自包含二进制文件；不接受脚本和链接。每次校验、单次调用后退出。`OHMYDSH_SDK` 的 `enableLsp:false` 优先于会话设置。
+- **既有用户标识兼容**：原 `Ohmydsh` 的包名与预设 ID 仍为 `ohmydsh`，无需更改既有标识。
+
+## 卸载
+
+停掉正在运行的任务并退出对应 DSH 实例后执行（卸载只移除插件，**不会删除**你的 DSH 历史记录）：
 
 ```powershell
-$env:OHMYDSH_MODEL = 'deepseek/deepseek-v4-flash'
-$env:OHMYDSH_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host '模型 API Key' -AsSecureString)).Password
-& $dsh headless /omp-status
+& $dsh plugin --profile web remove ohmydsh
 ```
-
-「配置已就绪，尚未联网验证」不代表远端鉴权已通过。企业网关需按网关规定安装所需 DSH 插件并填对协议，不要把网关密钥发给官方路由。
-
-### 3. 跑第一个任务
-
-切到可信项目根目录，先用只读模式试一次：
-
-```powershell
-& $dsh headless --permission-mode read-only '读取 README.md，列出安装和测试命令，标注来源行号。'
-```
-
-答案在 stdout，进度在 stderr（只显示会话 ID、工具名、状态和折叠字节数，不打参数和全文）。加 `--json` 保留逐行事件；重定向时可用 `$env:OHMYDSH_PROGRESS='1'` 打开进度、`'0'` 静默。模型本身可能复述文件内容，别拿敏感目录练手。
-
-## 常用操作与停用
-
-- **常用命令**：`/omp-status`（体检）、`/omp-help`（或 `/help`、`/omp`）、`/omp-models`、`/omp-audit`（最近 30 条工具记录）不请求模型；`/omp-tools`、`/omp-skills`、`/omp-reload`（仅刷新技能）、`/omp-jobs`、`/omp-todo`、`/omp-stats`、`/omp-context`、`/omp-copy`、`/omp-export`（含系统提示，勿公开）、`/omp-tree`、`/omp-branch ID`（只切 OMP 对话游标，不回滚文件）、`/omp-name [名称]`、`/omp-thinking [等级]` 需本地配置有效；`/omp-compact [重点]` 由 OMP 摘要压缩（可能请求模型，DSH 的 `/compact` 不能替代）。
-- **取消**：交互终端按 `Ctrl+C`，插件调用宿主取消，3 秒未退出则终止工作进程；**不回滚已写入文件**，强杀或直接关终端可能丢当前轮。
-- **续接与重启**：在原工作区、`DSH_HOME`、profile、模型下用 `--session-id $id` 续接，先查 `/omp-status` 和 `/omp-audit`。额外审批规则只增不减；`headless` 不自动沿用全权限；`0.1`/`0.2` 旧 ID 勿直接交给 `0.5.0`。退出、换配置或每次新开 `headless` 都是冷启动，内存变量、在途流和运行中作业不复活（会提示 `ODSH_RECOVERY`）。快照每类产物（`local://`、`agent://`）最多 256 个文件 / 16 MiB，不跟随链接；只读模式不恢复磁盘文件（读已发布子结果会提示 `ODSH_UNLOADED`）。读旧记录不会重启子任务，`idle` 是活体空闲、`parked` 仅有记录，DSH 分支不会自动导入父会话 OMP 快照。
-- **停用与卸载**：关掉专用终端即可临时停用。彻底卸载（只移除插件，**不删 DSH 历史**）：
-
-```powershell
-& $dsh plugin --profile headless remove ohmydsh
-Remove-Item Env:OHMYDSH_API_KEY -ErrorAction SilentlyContinue
-```
-
-## 安全、限制与许可
-
-- **权限与审批**：受限模式下整个 Bun 引擎跑在 DSH 沙箱里，启动失败不降级。直接调用、挂载命令和 JS `tool.*` 分别按实际工具名进 DSH 管线（Windows 下 `bash` 另过 `pwsh`，`todo` 另过 `todo_write`，`write agent://...` 另过 `task`）；不注册 `ohmydsh_execute`。额外审批设 `$env:OHMYDSH_APPROVAL='["*"]'`，`headless` 无交互审批人默认拒绝。被拒或被阻止返回非零和 `OHMYDSH_DENIED`；执行后拦截不能撤回已落盘的写入。
-- **隔离边界**：Windows ACL 只是部分文件写隔离，不是网络、读取或任意代码隔离。实测同一 `DSH_HOME` 下若目标 profile 未加载 Oh-My-DSH，显式续接旧 ID 会把历史文字发给其他供应商。项目扩展、MCP 和 LSP 默认关闭，仅在审查后设 `$env:OHMYDSH_TRUSTED='true'`。
-- **已知限制**：不是 Oh My Pi TUI 的 1:1 复刻，无 ACP/RPC、市场、登录向导或音视频解码；当前 Windows x64 受限 Bun 下需输出管道的子进程（如 `debug` 的 DAP 和 `lsp`）报 `EPERM`，勿改 ACL 或升权绕过。`0.5.0` 未实测真实模型质量、Desktop GUI 或真实云账户，详见 [MATRIX.md](MATRIX.md)。
-- **自有部分**：本版中 LanS10t 拥有版权或获准重新授权的 Oh-My-DSH 原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（`LicenseRef-MITNC-1.0`）。这是源码可见许可，不是普通 MIT，也不是 OSI 认可的开源许可。第 2 条排除 Anthropic 等指定主体，不禁止独立用户为自己的非 Anthropic 目的选择工具或服务。
-- **既有授权与上游**：此前按 MIT 分发的副本（包括[变更前的源码](https://github.com/LanS10t/Oh-My-DSH/tree/b970ef0af4f682d3606f7c1994536905fea2634b)）仍按 MIT 授权。插件中用于匹配 Oh My Pi 四个模块的上游源码片段仍适用 [MIT 原文及版权声明](LICENSE-MIT)，其他第三方内容沿用各自许可。详见 [NOTICE](NOTICE) 和 [UPSTREAM.md](UPSTREAM.md)。
-- **分发**：`private: true` 仅用于防误发到 npm，不影响本地打包安装。DSH、Oh My Pi SDK 和原生组件独立安装，不随包分发依赖树或 `google-ai-ultra` OAuth；插件仅在 Bun 加载期校验并拦截上游四个固定模块（不改 `node_modules`）。
 
 ---
 
+## 高级参考（按需展开）
+
 <details>
-<summary><strong>内网镜像与完全离线安装</strong></summary>
+<summary><strong>旧版环境变量路由与离线安装</strong></summary>
 
-四个直接依赖（`pi-agent-core`、`pi-ai`、`pi-coding-agent`、`pi-utils`）锁定 `19.8.2`，`npm-shrinkwrap.json` 共 67 项（Windows x64 本机安装 62 项，含 `@oh-my-pi/pi-natives-win32-x64@19.8.2`）。`ERR_PNPM_NO_OFFLINE_META` 表示 pnpm 缺元数据；npm 与 pnpm 缓存不能互换，勿给裸 `.tgz` 加 `--offline`。
-
-- **内网镜像**：把安装命令里的 `--registry` 换成批准的 npm 镜像。
-- **完全断网**：此处 `$pkg` 须为上面构建的本地 `.tgz` 绝对路径。先在同平台、同架构、同 npm 主版本的受控准备机（临时独立用户环境与全新空 `--cache`，不复制个人 `.npmrc`）校验摘要并解包，按下方脚本做前缀检查后，**仅此一步**去掉 `--offline` 运行 `npm.cmd --prefix $bundle ci --cache $cache --ignore-scripts --no-audit --no-fund`（按需加 `--registry`）。再用第二份全新解包目录和同一缓存走下方离线步骤核验。目标机装好后**不要移动或删除** `package` 目录：
-
-```powershell
-$cache = Read-Host '预置专用 npm 缓存的绝对路径'
-$stage = Join-Path $env:LOCALAPPDATA ('Oh-My-DSH-Offline-' + [guid]::NewGuid())
-New-Item -ItemType Directory $stage | Out-Null
-tar -xzf $pkg -C $stage
-if ($LASTEXITCODE) { throw '解包失败' }
-$bundle = Join-Path $stage 'package'
-if (!(Test-Path (Join-Path $bundle 'package.json')) -or !(Test-Path (Join-Path $bundle 'npm-shrinkwrap.json'))) { throw '缺少清单' }
-if ((Get-Content (Join-Path $bundle 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).name -ne 'ohmydsh') { throw '不是目标包' }
-Push-Location $bundle
-try {
-  if ((npm.cmd --prefix $bundle prefix) -ne (Resolve-Path $bundle).Path) { throw '前缀不符' }
-  npm.cmd --prefix $bundle ci --cache $cache --offline --ignore-scripts --no-audit --no-fund
-  if ($LASTEXITCODE) { throw '依赖未备齐' }
-  npm.cmd --prefix $bundle ls --offline --depth=0
-  if ($LASTEXITCODE) { throw '核对四个 OMP 直接依赖版本' }
-} finally { Pop-Location }
-& $dsh plugin --profile headless add $bundle --offline --ignore-scripts
-if ($LASTEXITCODE) { throw '离线安装失败' }
-& $dsh headless --permission-mode read-only /omp-status
-```
-
-`web`、`sdk`、`sdk-preset` 同样使用 `$bundle --offline --ignore-scripts`；卸载 `remove` 不加 `--offline`。
+- **0.5.0 公开版及显式环境路由兼容**：旧版（0.5.0）或兼容场景下，可通过 `OHMYDSH_MODEL`、`OHMYDSH_API_KEY`、`OHMYDSH_ROUTES`、`OHMYDSH_ROUTE` 走 `ohmydsh/omp` 显式路由，以及通过 `OHMYDSH_APPROVAL`、`OHMYDSH_BUN`、`OHMYDSH_STATE` 等环境变量控制。0.6.0 起推荐直接使用 DSH 已有模型与会话内 `/omp-*` 命令；旧显式环境路由仅作兼容保留。
+- **内网镜像**：安装时可追加 `--registry=<批准的 npm 镜像地址>`。
+- **断网准备**：联网机在同平台、独立的包目录解开 `.tgz`，确认 `package.json` 和 `npm-shrinkwrap.json` 在 `package` 内。在该目录用隔离 npm 缓存运行 `npm --prefix . ci --ignore-scripts --no-audit --no-fund`，核对 `npm --prefix . root` 及四项 `@oh-my-pi` 直接依赖均为 `19.8.2`。经许可将这个依赖齐备的目录置于目标机长期可读位置，改用 `& $dsh plugin --profile web add <package目录绝对路径> --offline --ignore-scripts`，重启后运行 `/omp-status`。目录链接安装后不要移走目录；不要拷贝个人缓存或凭据。
+- **从源码本地构建**：克隆仓库后在仓库根目录依次执行 `npm ci --ignore-scripts`、`npm test`、`npm run build`，在 `dist/` 下获取 `.tgz` 与 `.sha256`，再用 `dsh plugin --profile <profile> add <tgz绝对路径> --ignore-scripts` 安装。
+- **更多细节**：上游固定提交与加载期校验见 [UPSTREAM.md](UPSTREAM.md)，功能与测试覆盖矩阵见 [MATRIX.md](MATRIX.md)。
 
 </details>
 
-<details>
-<summary><strong>常驻会话（sdk）、与标准模式并存（sdk-preset / Web）与客户端示例</strong></summary>
+## 许可与归属
 
-- **并存安装**（`$free` 为你另行核验的 `dsh-full-freehand` 本地包，不用就省掉该行）：
-
-```powershell
-& $dsh plugin --profile sdk-preset add $pkg --ignore-scripts
-& $dsh plugin --profile sdk-preset add $free --ignore-scripts
-& $dsh sdk-preset --dump-config | Select-String 'preset-standard|preset-ohmydsh|preset-dsh-full-freehand'
-```
-
-  **Web 入口**（基于 0.3.0 Web 菜单实测，Desktop GUI 未单独验证）：另装 `& $dsh plugin --profile web add $pkg --ignore-scripts`，启动 `& $dsh web --host 127.0.0.1 --port 0 --no-open`。新建会话时，在输入框上方「标准模式」菜单选 **Oh-My-DSH**，再点右下角模型按钮在 **Oh-My-DSH** 分组选已配置模型（显示名来自模型 `name`），最后发 `/omp-status` 核对。卸载 Web 插件执行 `& $dsh plugin --profile web remove ohmydsh`；卸载 `sdk-preset` 中的插件则用 `& $dsh plugin --profile sdk-preset remove ohmydsh`。
-  如需将 `sdk-preset` 默认预设改为 Oh-My-DSH，将以下内容写入 `omp-preset.yml` 并以 `--patch <绝对路径>` 启动：
-
-```yaml
-- id: agent-preset-registry
-  config:
-    default: ohmydsh
-```
-
-- **常驻 `sdk` 与自带终端示例**：`& $dsh plugin --profile sdk add $pkg --registry=https://registry.npmjs.org/ --ignore-scripts` 后，切到可信工作区运行（`src/console.mjs` 会自动设 `OHMYDSH_INTERACTIVE=1`，末尾附 ID 可只读续接，`/exit` 退出；仅确认审批说明后再输 `yes`）：
-
-```powershell
-$env:DSH_CLI = $dsh
-$env:OHMYDSH_APPROVAL = '["write","edit","bash","eval"]'
-$client = Join-Path $env:DSH_HOME 'profiles\sdk\node_modules\ohmydsh\src\console.mjs'
-node $client
-```
-
-  `src/console.mjs` 在 ConPTY 中实测的脱敏摘录（合成数据，第一次拒绝、第二次批准）：
-
-```text
-DSH sdk · session-… · /omp-help 查看操作 · /exit 退出
-DSH > ask me
-Select color
-  1. Red
-  2. Blue
-  3. Other (type your own)
-输入选项序号，留空取消：2
-selected-blue
-DSH > write sample
-审批 · write
-Oh My Pi: write {"path":"human-write.txt","content":"accepted","file_path":"human-write.txt"}
-仅允许此调用一次？输入 yes 确认，其他输入拒绝：no
-OHMYDSH_DENIED: 1 次工具请求未获准或结果被阻止；请核对 /omp-status 和已发生的操作。
-DSH > write again
-审批 · write
-Oh My Pi: write {"path":"human-write.txt","content":"accepted","file_path":"human-write.txt"}
-仅允许此调用一次？输入 yes 确认，其他输入拒绝：yes
-approved
-```
-
-- **最小 JSON-RPC 示例**（启动 `& $dsh sdk`，逐条等响应再发下一条；续接先发 `session/resume` 并带 `permissionMode: "read-only"`）：
-
-```jsonl
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"cwd":"<可信工作区绝对路径>","provider":"ohmydsh","model":"omp","approvalRequests":true,"capabilities":{"userQuestions":true}}}
-{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"session-local","contentBlocks":[{"type":"text","text":"/omp-tools"}]}}
-{"jsonrpc":"2.0","id":3,"method":"session/wait","params":{"sessionId":"session-local"}}
-{"jsonrpc":"2.0","id":4,"method":"shutdown","params":{}}
-```
-
-</details>
-
-<details>
-<summary><strong>环境变量与常见报错</strong></summary>
-
-| 变量 | 用法 |
-|---|---|
-| `OHMYDSH_MODEL` / `OHMYDSH_API_KEY` | OMP 目录 `provider/id` 或不含密钥的自定义模型 JSON（需填全 `provider`/`id`/`name`/`api`/`baseUrl`/`input`/`reasoning`/`contextWindow`/`maxTokens`/`cost` 及必要 `compat`）；默认路由密钥只放当前终端。 |
-| `OHMYDSH_ROUTES` / `OHMYDSH_ROUTE` | 多路由 JSON，如 `{"work":{"model":"deepseek/deepseek-v4-flash","keyEnv":"OHMYDSH_KEY_WORK"}}`（路由名禁叫 `omp`，`keyEnv` 须为 `OHMYDSH_API_KEY` 或 `OHMYDSH_KEY_名称`）。换路由/模型/密钥分开 OMP 快照，但 DSH 历史和工作区仍共享。 |
-| `OHMYDSH_APPROVAL` | 额外需审批的工具 JSON 数组，如 `'["*"]'` 或 `'["write","edit","bash"]'`；按会话只增不减。 |
-| `OHMYDSH_THINKING` | 目标模型支持的思考等级（如 `high`）。 |
-| `OHMYDSH_SETTINGS` | OMP 设置 JSON 对象；固定关闭 `task.crossInstance`、`task.workerThreads`（`0`）、`task.speculativeLaunch`、`mcp.shared`、`lsp.shared`。 |
-| `OHMYDSH_SDK` | SDK 选项 JSON（如 `toolNames`、`restrictToolNames`、`appendSystemPrompt` 等）；可选互斥的 `"planReview": true`（启用 `propose`）或 `"guidedGoal": true`（启用 `goal`），不扩大 `restrictToolNames`。 |
-| `OHMYDSH_TRUSTED` / `OHMYDSH_INTERACTIVE` / `OHMYDSH_PROGRESS` | 扩展/MCP/LSP 开关（默认关，审查后设 `'true'`）；向 SDK 转发 `ask` 设为 `'1'`；重定向进度开关（`'1'`/`'0'`）。 |
-| `OHMYDSH_BUN` / `OHMYDSH_STATE` / `DSH_HOME` / `DSH_CLI` | 原生 `bun.exe` 绝对路径、自定义快照目录（不自动迁移旧会话）、独立 DSH 目录与 `dsh.cmd` 绝对路径。 |
-
-常见报错：`Unknown OMP model` 核对大小写及 OMP 19.8.2 目录；`401`/`403` 核对地址与网关插件；找不到插件用 `& $dsh plugin --profile headless why ohmydsh`；`ODSH_WORKSPACE`/`ODSH_PROFILE` 常见于私有父目录 ACL（换普通继承权限新目录重装）；`ODSH_PRESET`/`ODSH_PROFILE_BINDING`/`ODSH_WORKSPACE_BINDING` 回到原配置先查审计，勿删绑定；`ODSH_COMPACTION` 改用 `/omp-compact`；`MODEL_SWITCH_COMPACTION_FAILED` 检查目标 `contextWindow` 与输出预留，先切回原模型。
-
-</details>
-
-<details>
-<summary><strong>从源码运行复验测试</strong></summary>
-
-需本地 OMP 依赖、Node 22+、Bun、npm、DSH（进程树验收另需 64 位 Python 3.13+ 和 `tar`）。设 `$env:OHMYDSH_FREEHAND_TGZ` 才跑 FreeHand 共存对照。
-
-```powershell
-if (!$env:DSH_CLI) { $env:DSH_CLI = Read-Host '可信 dsh.cmd 的绝对路径' }
-$env:OHMYDSH_BUN = (Get-Command bun.exe -ErrorAction Stop).Source
-$prefix = (Resolve-Path .).Path
-if ((npm.cmd --prefix $prefix prefix) -ne $prefix) { throw 'npm 根目录不匹配' }
-npm.cmd --prefix $prefix test
-npm.cmd --prefix $prefix run build
-npm.cmd --prefix $prefix run test:tools
-npm.cmd --prefix $prefix run test:journey
-npm.cmd --prefix $prefix run test:host
-Get-FileHash .\dist\ohmydsh-0.5.0.tgz -Algorithm SHA256
-```
-
-覆盖范围与历史记录见 [MATRIX.md](MATRIX.md)，上游固定提交与加载期校验见 [UPSTREAM.md](UPSTREAM.md)。
-
-</details>
+- **自有部分**：本仓库中由 LanS10t 拥有版权或获准重新授权的 Oh-My-DSH 原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。这是源码可见许可，不是普通 MIT，也不是 OSI 认可的开源许可。第 2 条排除 Anthropic 等指定主体，但不限制独立用户为自己的非 Anthropic 目的选择工具或服务。
+- **既有授权与上游**：此前按 MIT 分发的副本（包括[变更前的源码](https://github.com/LanS10t/Oh-My-DSH/tree/b970ef0af4f682d3606f7c1994536905fea2634b)）仍保留原 MIT 授权。插件中用于匹配 [Oh My Pi v19.8.2](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.2) 固定模块的上游源码片段继续适用 [MIT 许可及版权声明](LICENSE-MIT)；其他第三方依赖（独立安装，不随包捆绑）沿用各自许可，不提供 `google-ai-ultra` OAuth 登录。完整归属见 [NOTICE](NOTICE) 与 [UPSTREAM.md](UPSTREAM.md)。
+- **声明**：本项目与 Oh My Pi、DeepSeek 官方无隶属关系；DeepSeek Harness 由用户自行安装。

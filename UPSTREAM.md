@@ -1,5 +1,7 @@
 # 复用、版本与许可
 
+0.6.0 的语言服务沿用 19.8.2 的工具与协议，加载时核对 `packages/coding-agent/src/lsp/` 源码（LF SHA-256）：`config.ts` `c1b4071ff74946bf9996215ec609056ebf7e8a39ea84958af4374d3fdad038a4`、`client.ts` `541197c0414d06a6bcc5f12a6bbcce46587377fbb5f14e85b44b545ce6532dcd`、`tool.ts` `2d31e9c4937d1f2fa7457d655f1839ab2d0457d8c01aecc3fad43be21cea24e5`。以单次授权代替项目与 PATH 发现、共享服务、虚拟环境和状态探测进程。校验失败停止，不修改安装文件。
+
 - 对应 [can1357/oh-my-pi v19.8.2](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.2)，固定提交 [`e3b95344b3f24c7bbe42c9e482b05419cd337a00`](https://github.com/can1357/oh-my-pi/tree/e3b95344b3f24c7bbe42c9e482b05419cd337a00)。[npm 官方元数据](https://registry.npmjs.org/@oh-my-pi%2fpi-coding-agent/19.8.2) 的 `repository.directory` 为 `packages/coding-agent`。
 - [主包 tarball](https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.8.2.tgz) integrity `sha512-a+flErXLkyirp+LaIYTQQEPGjrHcEs6JYSQA0pAqT74yhGfw5XKTv8E3kVN6ab/HXowsEPt6eF5JXKWj12Z78g==`。SDK、`pi-ai`、`pi-agent-core`、`pi-utils` 精确固定到 19.8.2；npm 开发安装用 `npm-shrinkwrap.json` 锁定递归依赖及完整性。DSH 调用自己的 pnpm，解析结果以独立 profile 的 `pnpm-lock.yaml` 为准，pnpm 不保证沿用 npm shrinkwrap。不要把安装包当作离线依赖全集。
 - npm 和 Git 版本的 [`packages/agent/src/agent-loop.ts`](https://github.com/can1357/oh-my-pi/blob/e3b95344b3f24c7bbe42c9e482b05419cd337a00/packages/agent/src/agent-loop.ts#L4000) 统一 LF 的 SHA-256 同为 `4a435b876766a14c00e0e3193780cc1dd4422650646bb70961eef3e49b8af1ce`。只在当前 Bun 进程加载时改写该文件的唯一 `rawResult = await tool.execute(` 调用边界。哈希变化、锚点不唯一、加载钩子未执行均停止。升级时复核整个执行图，包括推测启动、子代理、工具内部的嵌套调用和取消，更新四个依赖与哈希后重跑对照，不要直接忽略校验。

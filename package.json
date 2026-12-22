@@ -1,6 +1,6 @@
 {
   "name": "ohmydsh",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Oh-My-DSH：在 DeepSeek Harness 托管的 Bun 子进程中运行 Oh My Pi SDK 主会话",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -8,7 +8,7 @@
   "type": "module",
   "main": "./src/plugin.mjs",
   "dsh": { "bundle": { "patch": "./profiles/headless.yml" } },
-  "files": ["src", "profiles", "LICENSE", "LICENSE-MIT", "NOTICE", "UPSTREAM.md", "MATRIX.md", "npm-shrinkwrap.json"],
+  "files": ["src", "profiles", "LICENSE", "LICENSE-MIT", "NOTICE", "README.en.md", "UPSTREAM.md", "MATRIX.md", "npm-shrinkwrap.json"],
   "engines": { "node": ">=22", "bun": ">=1.4.4" },
   "scripts": {
     "build": "node scripts/build.mjs",
