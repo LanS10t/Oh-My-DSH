@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 // A native stdio client. All fixture approvals are scoped to the exact
 // synthetic request, not a profile-level allow or a fake DSH service.
 export function sdkClient(start, cwd) {
-  return async function client(extra, exercise, { eof = false, directory = cwd, resume, decide } = {}) {
+  return async function client(extra, exercise, { eof = false, directory = cwd, resume, decide, provider = 'ohmydsh', model = 'omp' } = {}) {
     const child = start(extra)
     const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
     const sessionId = resume ?? 'session-' + randomUUID()
@@ -54,7 +54,7 @@ export function sdkClient(start, cwd) {
       return events.findLast(e => e.type === 'assistant/message')?.data.message.content.at(-1)?.text
     }
     try {
-      await rpc('initialize', { cwd: directory, provider: 'ohmydsh', model: 'omp', approvalRequests: true, capabilities: { userQuestions: true } })
+      await rpc('initialize', { cwd: directory, provider, model, approvalRequests: true, capabilities: { userQuestions: true } })
       if (resume) await rpc('session/resume', { sessionId })
       await exercise(turn, events, { rpc, sessionId })
     } finally {

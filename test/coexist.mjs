@@ -101,7 +101,7 @@ export async function coexist({ dir, cwd, dsh, model, start, launch, tool, seque
     assert.ok(trace[0].tools.length > 1 && trace[0].model === 'native-main')
     assert.ok(JSON.stringify(trace.at(-1).messages).includes(marker))
     assert.ok(!JSON.stringify(trace[0].messages).includes(user))
-    for (const mismatch of [{ provider: O }, { preset: F, provider: O }, { preset: O }, { resume: old }, { resume: ff, provider: O }]) {
+    for (const mismatch of [{ provider: O }, { preset: F, provider: O }, { resume: ff, provider: O }]) {
       await turn(env, { ...mismatch, text: 'do-not-replay', failure: /ODSH_PRESET/ })
     }
     await turn(env, { resume: old, provider: O, preset: F })

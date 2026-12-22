@@ -11,6 +11,7 @@ import { recoveryChecks } from './resume.mjs'
 import { adapterChecks } from './adapters.mjs'
 import { parityChecks } from './parity.mjs'
 import { coexist } from './coexist.mjs'
+import { modelChecks } from './models.mjs'
 import { optionalChecks } from './optional.mjs'
 
 const dsh = process.env.DSH_CLI
@@ -162,6 +163,8 @@ async function suite() {
   assert.equal(await realpath(join(unpacked, 'node_modules')), resolve('node_modules'))
   assert.equal(JSON.parse(await readFile(join(unpacked, 'package.json'))).name, 'ohmydsh')
   assert.equal(JSON.parse(await readFile(join(unpacked, 'node_modules', '@oh-my-pi', 'pi-coding-agent', 'package.json'))).version, '19.8.2')
+  if (!focused) await modelChecks({ cwd, dir, dsh, model, start, launch, tool, sequence, trace, unpacked, reference, digest })
+  if (process.argv.includes('--models')) return
   if (!focused) await coexist({ dir, cwd, dsh, model, start, launch, tool, sequence, trace, unpacked, freehand: process.env.OHMYDSH_FREEHAND_TGZ })
   const bundles = await plugin('add', unpacked, '--offline', '--ignore-scripts')
   installed = true
@@ -203,7 +206,7 @@ async function suite() {
   const status = await launch(dsh, ['headless', '/omp-status'], clean)
   assert.equal(status.code, 0, status.error)
   assert.match(status.out, /已加载/)
-  assert.match(status.out, /OHMYDSH_MODEL/)
+  assert.match(status.out, /跟随 DSH/)
   assert.match(status.out, /SDK 检查通过/)
   assert.match((await host('/omp-statu')).text, /omp-help/)
   assert.match((await host('/help')).text, /omp-status/)

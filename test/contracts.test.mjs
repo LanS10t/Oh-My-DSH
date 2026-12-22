@@ -61,8 +61,7 @@ test('mounted preset, requested model and remembered history must agree', async 
   const { checkSelection } = await import('../src/plugin.mjs')
   for (const [mounted, recorded, prior, provider] of [
     ['standard', 'standard', null, 'ohmydsh'], ['dsh-full-freehand', null, null, 'ohmydsh'],
-    ['ohmydsh', null, null, 'loopback'], ['ohmydsh', 'standard', null, 'ohmydsh'],
-    ['standard', 'standard', 'ohmydsh', 'loopback'], ['ohmydsh', null, 'loopback', 'ohmydsh'],
+    ['ohmydsh', 'standard', null, 'ohmydsh'], ['standard', 'standard', 'ohmydsh', 'loopback'],
   ]) {
     const ctx = { get: key => key === 'profileContext' ? { name: 'sdk-preset' } : {
       composedPreset: () => mounted, presetForSession: () => recorded,
@@ -70,4 +69,8 @@ test('mounted preset, requested model and remembered history must agree', async 
     const agent = { session: { requestHeader: () => ({ config: { provider: prior } }) } }
     assert.throws(() => checkSelection(ctx, agent, { provider }), /ODSH_PRESET/)
   }
+  const registry = { composedPreset: () => 'ohmydsh', presetForSession: () => 'ohmydsh' }
+  const ctx = { get: key => key === 'profileContext' ? { name: 'web' } : registry }
+  const agent = { session: { requestHeader: () => ({ config: { provider: 'loopback' } }) } }
+  assert.equal(checkSelection(ctx, agent, { provider: 'another-adapter' }), true)
 })
