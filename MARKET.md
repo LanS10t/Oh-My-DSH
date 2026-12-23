@@ -12,10 +12,10 @@
 
 只有获授权的仓库维护者才将候选合入 `main`。合入前重新确认公开分支未移动；上线后复核公开清单和完整 SHA，在干净测试环境用 `dsh plugin --profile web add github:LanS10t/Oh-My-DSH --ignore-scripts` 复验目录安装。
 
-**Windows 从 0.5.0 更新，首选完全退出后同源安装。** 在 **dsh-market → 已安装** 检查更新，先记下原仓库、版本、锁定的完整提交号和 profile，保留原配置与会话。等任务结束后完全退出使用该 profile 的 Desktop、Web 和 CLI；只关对话窗口不够。使用同一 `DSH_HOME`，将下列占位内容换成已核实的公开提交号（Desktop 用 `web`）：
+**Windows 更新首选完全退出后同源安装。** 在 **dsh-market → 已安装** 检查更新，先记下原仓库、版本、锁定的完整提交号和 profile，保留原配置与会话。等任务结束后完全退出使用该 profile 的 Desktop、Web 和 CLI；只关对话窗口不够。使用同一 `DSH_HOME`，将下列占位内容换成已核实的公开提交号（Desktop rc.4 用 `desktop`，独立 Web 用 `web`）：
 
 ```powershell
-dsh plugin --profile web add 'github:LanS10t/Oh-My-DSH#<新版40位SHA>' --ignore-scripts
+dsh plugin --profile desktop add 'github:LanS10t/Oh-My-DSH#<新版40位SHA>' --ignore-scripts
 ```
 
 重启后核对 `/omp-status`、原设置和历史；新任务另开会话。不要强制热更。Windows rc.4 上旧会话仍有 Bun 驻留时，pnpm 替换目录可能报 `EPERM`，自动回装也可能失败。若更新失败，等安装操作结束后检查实际版本；若原版缺失或损坏，完全退出对应宿主，把上面命令的 SHA 换成此前记录的旧版 SHA 重装，再检查原会话与审批。不要清空配置、删除安装目录或放宽权限。手动装的本地 `.tgz` 不自动转成 Git 源，请继续用新版包更新。

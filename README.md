@@ -4,7 +4,7 @@
 
 Oh-My-DSH 是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的非官方 DeepSeek Harness（DSH）原生插件。它在 DSH 托管的 Bun 子进程中直接运行 Oh My Pi SDK 主会话，保留 Oh My Pi 的工具循环、提示体系与上下文压缩，同时把工具调用与会话权限接入 DSH 审批和沙箱管线（并非外调 `omp` CLI）。
 
-> 本文适用于 **0.6.0 本地包**，未推送或发布。请勿用 GitHub 的 0.5.0 版本验证这些新命令。已有独立路由见[高级参考](#高级参考按需展开)。
+> **0.7.0** 新增按会话确认的 Todo 和返图同步（默认关闭）及自动压缩诊断。升级后运行 `/omp-status` 核对版本。已有独立路由见[高级参考](#高级参考按需展开)。
 
 ## 它能做什么，和 `dsh-full-freehand` 怎么选？
 
@@ -23,23 +23,19 @@ Oh-My-DSH 是 [Oh My Pi](https://github.com/can1357/oh-my-pi)（19.8.2）的非�
 
 ### 1. 安装插件
 
-先在终端里指定 DSH CLI 路径 `$dsh` 和插件来源 `$pkg`，再装入目标 profile（Desktop 对应 Web 界面用 `web`，CLI 场景可替换为 `headless` 或 `sdk-preset`）：
+先保存工作并完全退出目标宿主。用随附 CLI 安装或从相同 Git 来源升级。Desktop rc.4 用 `desktop`，独立 Web 用 `web`，CLI 可用 `headless` 或 `sdk-preset`。升级前备份并记下原提交号，不要热替换运行中的插件。
 
 ```powershell
 # $dsh：DSH Desktop 随附 CLI 的绝对路径（如已在 PATH 中可直接用 dsh.cmd）
 $dsh = '<DSH Desktop 安装目录>\resources\runtime\cli\bin\dsh.cmd'
-# 在本地安装包所在目录执行；先核对 SHA-256
-$pkg = (Resolve-Path '.\ohmydsh-0.6.0.tgz').Path
-Get-FileHash $pkg -Algorithm SHA256
-
-& $dsh plugin --profile web add $pkg --ignore-scripts
+& $dsh plugin --profile desktop add github:LanS10t/Oh-My-DSH --ignore-scripts
 ```
 
 > 安装后请**重启对应的 DSH 宿主实例**并新建会话，确保插件生效。
 
 ### 2. 开启第一个会话
 
-1. 重启后打开 DSH Web，点**新建会话**，选择可信工作区。
+1. 重启后打开 DSH Desktop 或独立 Web，点**新建会话**，选择可信工作区。
 2. 在输入框上方的「标准模式」菜单选择 **Oh-My-DSH**（预设 ID 为 `ohmydsh`），它是预设，不是模型。
 3. 保留右下角的模型，或点模型名 →「模型」选择 DSH 已配置的模型。不需要另启插件 provider 或重复填写 API Key。换预设请新建会话。
 4. 输入 `/omp-` 可见中文指令。先发下列命令查看帮助；空白页可能要发第一条普通消息后才显示指令回执。再用 `/omp-status` 检查沙箱和运行时。
@@ -68,11 +64,22 @@ Get-FileHash $pkg -Algorithm SHA256
 
 > 协议转换与鉴权继续由 DSH 对应的原模型提供商负责；插件不保存、不导出你的原始 API Key。配置按插件及 profile 隔离；切换模型时建议分开续接，避免把旧对话历史发给不期望的供应商。
 
+## 同步 Todo 和读取的图片到 DSH 历史
+
+**默认关闭。** 关闭时，OMP 仍可在授权范围内执行工具并将结果交给模型；DSH 不额外生成这些工具卡。用户自己上传的图片不受此开关控制。
+
+1. 先正常对话一轮，再发送 `/omp-sync`。展开回执，阅读说明。**开启后，续聊、换模型或导出可能包含同步内容，包括图片中的敏感信息。**
+2. 若接受，在同一会话输入回执中的 `/omp-sync on <六位数字>`，用当次数字替换占位符。只发 `on` 不能开启。仅当前会话生效，重启或换模型后仍保留，其他新会话默认关闭。
+3. 只同步开启后获批、成功的顶层 Todo 状态与 `read` 实际返回的图片，不追溯、不另读文件、不重复执行。只显示序号和状态，不附任务标题、源路径或无关正文。拒绝或中止时不提交该批卡片；这不撤销已有操作。
+4. `/omp-sync off` 停止新增，**不删除**已存的 DSH 历史或附件。会话 ZIP 可含图片，Markdown 可只有图片占位。
+
+在聊天中展开「已完成 → 工具组 → todo」查看状态。`read` 可能显示「读取 {}」和附件 JSON；看实图请点「轨迹 → 工具 read → 结果 → 图片」。rc.4 有时将不同轮的工具集中显示在第 1 轮，**以聊天轮次为准**。
+
 ## 上下文压缩与恢复默认
 
 Oh-My-DSH 维护 Oh My Pi 自身的上下文与对话树：
 
-- **查看上下文占用与构成**：`/omp-context`
+- **查看上下文占用与构成**：`/omp-context`。它和 `/omp-status` 会显示最近一次自动压缩结果。默认启用自动压缩，超过阈值不代表已提交；OMP 还会考虑历史估算和可裁切范围。固定开销超过阈值的 80% 时可提高阈值或减少常驻工具；压后空间仍不足时缩短单轮输入。无收益跳过、失败、取消都不等于生成了新摘要。失败时先检查模型服务，再按需手动压缩。
 - **手动触发 OMP 摘要压缩**：`/omp-compact`（可附带保留重点，如 `/omp-compact 保留接口变更和未完成项`；可能发起一次模型请求，DSH 自身的 `/compact` 不能替代）
 - **查看当前实际启用的工具**：`/omp-tools`
 - **工具不是固定清单**：OMP 默认把部分工具（如 `ast_edit`、`debug`、`lsp`）挂载为 Bash 命令。`/omp-tools` 分列活跃、挂载与注册工具。`/omp-set tools.commands false` 改为独立声明，`/omp-reset tools.commands` 恢复。Web 有问答服务时默认开放 `ask`；SDK 客户端若实现问答可在启动前设置 `OHMYDSH_INTERACTIVE=1`。项目扩展、MCP 默认关闭。
@@ -108,7 +115,8 @@ Oh-My-DSH 维护 Oh My Pi 自身的上下文与对话树：
 | `/omp-model provider/model` | 切换或覆盖当前使用的模型 |
 | `/omp-follow` | 恢复默认跟随 DSH 当前模型 |
 | `/omp-tools` | 查看实际生效的工具列表 |
-| `/omp-context` | 查看当前上下文占用与拆解 |
+| `/omp-sync` · `/omp-sync off` | 查看同步状态和确认说明 · 停止新增 |
+| `/omp-context` | 查看当前上下文占用与最近一次自动压缩结果 |
 | `/omp-compact [重点]` | 按 OMP 策略执行上下文摘要压缩 |
 | `/omp-settings [分组或键]` | 查看当前生效的高级设置 |
 | `/omp-set 键 JSON值` | 修改单个设置项（例如 `/omp-set compaction.thresholdPercent 75`） |
@@ -129,7 +137,7 @@ Oh-My-DSH 维护 Oh My Pi 自身的上下文与对话树：
 停掉正在运行的任务并退出对应 DSH 实例后执行（卸载只移除插件，**不会删除**你的 DSH 历史记录）：
 
 ```powershell
-& $dsh plugin --profile web remove ohmydsh
+& $dsh plugin --profile desktop remove ohmydsh
 ```
 
 ---

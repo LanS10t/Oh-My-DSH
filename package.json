@@ -1,6 +1,6 @@
 {
   "name": "ohmydsh",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Oh-My-DSH：在 DeepSeek Harness 托管的 Bun 子进程中运行 Oh My Pi SDK 主会话",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,

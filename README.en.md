@@ -4,7 +4,7 @@
 
 Oh-My-DSH is an unofficial DeepSeek Harness (DSH) native plugin for [Oh My Pi](https://github.com/can1357/oh-my-pi) (19.8.2). It runs the Oh My Pi SDK main session inside a DSH-managed Bun subprocess—keeping Oh My Pi's agent loop, prompt system, and compaction—while routing tool calls and session permissions through DSH's sandbox and approval pipeline (without delegating to an external `omp` CLI).
 
-> This guide refers to the **local 0.6.0 package**, not a published build. The 0.5.0 GitHub version does not have the new commands. See [Advanced Reference](#advanced-reference-expand-as-needed) for independent routes.
+> **0.7.0** adds opt-in Todo and image history for individual sessions (off by default) and automatic compaction diagnostics. Check `/omp-status` after upgrading. See [Advanced Reference](#advanced-reference-expand-as-needed) for independent routes.
 
 ## What It Does & How to Choose
 
@@ -23,23 +23,19 @@ Oh-My-DSH is an unofficial DeepSeek Harness (DSH) native plugin for [Oh My Pi](h
 
 ### 1. Install the Plugin
 
-Set `$dsh` (CLI path) and `$pkg` (package source), then install into your target profile (`web` for Desktop's Web profile, or `headless` / `sdk-preset` for CLI profiles):
+Save your work and fully quit the target host first. Use the bundled CLI to install or upgrade from the same Git source. Use `desktop` for Desktop rc.4, `web` for standalone Web, or `headless` / `sdk-preset` for CLI. Back up and record the previous commit before upgrading; do not hot-swap a running plugin.
 
 ```powershell
 # $dsh: absolute path to DSH Desktop's bundled CLI (or `dsh.cmd` if on PATH)
 $dsh = '<DSH Desktop install dir>\resources\runtime\cli\bin\dsh.cmd'
-# Run from the package directory and compare the SHA-256 before installation.
-$pkg = (Resolve-Path '.\ohmydsh-0.6.0.tgz').Path
-Get-FileHash $pkg -Algorithm SHA256
-
-& $dsh plugin --profile web add $pkg --ignore-scripts
+& $dsh plugin --profile desktop add github:LanS10t/Oh-My-DSH --ignore-scripts
 ```
 
 > **Restart the target DSH host** after installing and start a new session so the plugin loads cleanly.
 
 ### 2. Start Your First Session
 
-1. Restart DSH Web, click **New Session** and select a trusted workspace.
+1. Restart DSH Desktop or standalone Web, click **New Session** and select a trusted workspace.
 2. Select **Oh-My-DSH** from the mode menu above the composer. It is a preset (`ohmydsh`), not a model.
 3. Keep the bottom-right model or click its name → **Model** and choose an existing DSH model. No extra provider, activation or API key is required. Start a new session for another preset.
 4. Type `/omp-` to see commands. Try the help command below; a blank page may not display command receipts until the first ordinary message. Use `/omp-status` to check the sandbox and runtime.
@@ -68,11 +64,22 @@ Then try a read-only task such as: `Read README.md and list the install and comm
 
 > Wire protocols and authentication remain owned by the original DSH provider. Oh-My-DSH never stores or exports raw API keys. Settings are isolated per plugin and profile; when changing models, prefer separate sessions so prior history is not sent to an unintended provider.
 
+## Sync Todo and read images to DSH history
+
+**Off by default.** OMP can still run approved tools and send their results to the model without adding these cards to DSH. User uploads are unaffected.
+
+1. Complete one ordinary turn. Run `/omp-sync` and expand its receipt. **Resuming, switching models or exporting a session may expose synced content, including sensitive information in images.**
+2. If you agree, enter `/omp-sync on <six digits>` in the same session using the digits shown in the current receipt. `on` alone does not opt in. The setting survives restarts and model changes for this session only. New sessions start with sync off.
+3. Only new, approved, successful top-level Todo states and images actually returned by `read` are synced. No backfill, file reread or duplicate execution. Cards omit task names, source paths and unrelated text. A denied or aborted turn does not publish its batch; this does not undo actions already taken.
+4. `/omp-sync off` stops new records. **It does not delete** existing history or attachments. ZIP exports may include the images; Markdown may show only placeholders.
+
+In chat, expand the completed turn, tool group and `todo` to see numbered states. A `read` row may show `{}` and attachment JSON. Open **Trajectory → read → Result → image** for the actual image. On rc.4, Trajectory may group tools from several turns under turn 1. **Use chat for the correct turn order.**
+
 ## Context Compaction & Resetting to Defaults
 
 Oh-My-DSH manages Oh My Pi's own context and session tree:
 
-- **Inspect context usage**: `/omp-context`
+- **Inspect context usage**: `/omp-context`. Both this command and `/omp-status` report the last automatic compaction outcome. Automatic compaction is enabled by default. Crossing a threshold is not a commit: OMP also considers history estimates and legal cut points. If fixed costs exceed 80% of the threshold, raise it or reduce always-on tools. If space remains tight after compaction, shorten the next input. Skips without savings, failures and cancellations do not mean a new summary was saved. Check the model service before trying manual compaction after a failure.
 - **Compact with OMP**: `/omp-compact` (optionally add focus instructions such as `/omp-compact keep API changes and open items`; may make a model call, and DSH's built-in `/compact` does not replace it)
 - **Check active tools**: `/omp-tools`
 - **Tool discovery**: OMP mounts some tools (such as `ast_edit`, `debug` and `lsp`) as Bash commands by default. `/omp-tools` lists active, mounted and registered tools. Use `/omp-set tools.commands false` for direct declarations and `/omp-reset tools.commands` to restore native defaults. Web enables `ask` with the host question service. SDK clients implementing questions can opt in with `OHMYDSH_INTERACTIVE=1`. Project extensions and MCP are off by default.
@@ -108,7 +115,8 @@ Inspect, tweak, and reset supported OMP settings right inside the chat without e
 | `/omp-model provider/model` | Switch or override the active model |
 | `/omp-follow` | Resume following the current DSH model |
 | `/omp-tools` | Show active tools for this session |
-| `/omp-context` | Inspect current context usage and breakdown |
+| `/omp-sync` · `/omp-sync off` | Inspect sync status and confirmation instructions · stop new records |
+| `/omp-context` | Inspect context usage and the last automatic compaction outcome |
 | `/omp-compact [focus]` | Compact context using Oh My Pi's summarizer |
 | `/omp-settings [group or key]` | View active advanced settings |
 | `/omp-set key JSONValue` | Set a single option (e.g. `/omp-set compaction.thresholdPercent 75`) |
@@ -129,7 +137,7 @@ Inspect, tweak, and reset supported OMP settings right inside the chat without e
 Stop any active runs and close the target DSH instance first (removing the plugin **does not delete** your DSH session history):
 
 ```powershell
-& $dsh plugin --profile web remove ohmydsh
+& $dsh plugin --profile desktop remove ohmydsh
 ```
 
 ---

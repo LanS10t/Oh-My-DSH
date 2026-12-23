@@ -102,7 +102,7 @@ export function status(config, ctx, agent) {
   const last = compactionText(config.lastAutoCompaction)
   const model = config.model
   return [
-    'Oh-My-DSH 0.6.0 · 已加载 · Oh My Pi 19.8.2',
+    'Oh-My-DSH 0.7.0 · 已加载 · Oh My Pi 19.8.2',
     config.live ? '当前 SDK 引擎驻留中；切换权限或模型可能重建。' : '当前为冷启动；仅续接已保存的会话，不恢复内核变量和进程。',
     ...(config.recovery ? [config.recovery] : []),
     ...(last ? [`最近一次自动压缩：${last}`] : []),
