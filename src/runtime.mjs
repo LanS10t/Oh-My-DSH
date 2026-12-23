@@ -1,6 +1,7 @@
 import { recoveryNotice } from './recovery.mjs'
 import path from 'node:path'
 import { operate } from './commands.mjs'
+import { autoCompactionOutcome } from './compaction.mjs'
 import { captureArtifacts, publications, restoreArtifacts } from './artifacts.mjs'
 import { AuthStorage } from '@oh-my-pi/pi-ai'
 import { createAgentSession, discoverContextFiles, discoverSkills, Settings } from '@oh-my-pi/pi-coding-agent/sdk'
@@ -37,7 +38,7 @@ function output(send) {
   return {
     event(event) {
       if (event.type === 'auto_retry_start') send({ type: 'notice', event: 'retry', attempt: event.attempt, max: event.maxAttempts })
-      if (event.type === 'auto_compaction_start' || event.type === 'manual_compaction_start') send({ type: 'notice', event: 'compact' })
+      if (event.type === 'manual_compaction_start') send({ type: 'notice', event: 'compact' })
       if (event.type === 'message_update') {
         const change = event.assistantMessageEvent
         if (change.type === 'text_delta') delta('text', change.delta)
@@ -202,6 +203,14 @@ export async function openRuntime(request, send, signal, ui, actions) {
   let kernel = request.snapshot?.kernel ?? false
   let interrupted = request.snapshot?.interrupted ?? false
   let pendingNotice = recoveryNotice(request.snapshot, request.readOnly)
+  let lastAutoCompaction = request.snapshot?.lastAutoCompaction
+  let pendingOutcome
+  // A method can fall through to another. Report the final outcome once, never
+  // write SDK notices into the model history or emit frames between turns.
+  const unsubscribeCompaction = session.subscribe(event => {
+    const outcome = autoCompactionOutcome(event)
+    if (outcome) pendingOutcome = lastAutoCompaction = outcome
+  })
   async function checkpoint(capture = false) {
     await manager.flush()
     const file = manager.getSessionFile()
@@ -215,7 +224,7 @@ export async function openRuntime(request, send, signal, ui, actions) {
     }
     // Never stamp a previously unknown child with the new caller's grants.
     for (const [name] of children) if (!saved.has(name)) contracts.set(name, contract)
-    const text = JSON.stringify({ jsonl, leaf: manager.getLeafId(), files, children, outputs,
+    const text = JSON.stringify({ jsonl, leaf: manager.getLeafId(), files, children, outputs, lastAutoCompaction,
       visibleNotes: session.messages.some(isNote), kernel, interrupted, contracts: [...contracts] })
     if (jsonl && text !== lastSnapshot) {
       lastSnapshot = text
@@ -239,7 +248,7 @@ export async function openRuntime(request, send, signal, ui, actions) {
       signal.addEventListener('abort', abort, { once: true })
       try {
         signal.throwIfAborted()
-        const result = await operate(input.text, session, manager)
+        const result = await operate(input.text, session, manager, lastAutoCompaction)
         if (result !== undefined) {
           send({ type: 'block-start', index: 0, blockType: 'text' })
           send({ type: 'text-delta', index: 0, text: result })
@@ -267,9 +276,14 @@ export async function openRuntime(request, send, signal, ui, actions) {
         signal.removeEventListener('abort', abort)
         await writes
         await checkpoint(true)
+        if (pendingOutcome) {
+          send({ type: 'notice', event: 'auto-compact', outcome: pendingOutcome })
+          pendingOutcome = undefined
+        }
       }
     },
     async dispose() {
+      unsubscribeCompaction()
       try { await session.dispose() } finally { await auth.close() }
     },
   }

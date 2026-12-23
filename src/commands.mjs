@@ -1,8 +1,9 @@
 import { parseCompactArgs } from '@oh-my-pi/pi-coding-agent/session/compaction/registry'
+import { compactionText } from './compaction.mjs'
 
 // Keep the upstream Session authoritative. In particular, navigation moves a
 // conversation leaf, never files or the DSH permission/audit history.
-export async function operate(text, session, manager) {
+export async function operate(text, session, manager, lastAutoCompaction) {
   const parsed = /^\/omp-([a-z-]+)(?:\s+([\s\S]+))?$/.exec(text.trim())
   if (!parsed) return
   const [, action, value] = parsed
@@ -19,7 +20,8 @@ export async function operate(text, session, manager) {
     case 'jobs': return show(session.getAsyncJobSnapshot())
     case 'todo': return show(session.getTodoPhases())
     case 'stats': return show(session.getSessionStats())
-    case 'context': return show({ usage: session.getContextUsage(), breakdown: await session.getContextBreakdown() })
+    case 'context': return show({ usage: session.getContextUsage(), breakdown: await session.getContextBreakdown(),
+      lastAutoCompaction: compactionText(lastAutoCompaction) })
     case 'copy': return session.getLastAssistantText() ?? '暂无回复'
     case 'export': return session.formatSessionAsText()
     case 'tree': return show({ leaf: manager.getLeafId(), entries: manager.getEntries().map(({ id, parentId, type, message }) => ({ id, parentId, type, role: message?.role, tool: message?.toolName })) })

@@ -95,7 +95,7 @@ export function apply(ctx, input) {
       if (selected === menus.has(agent)) return
       if (!selected) return menus.get(agent)()
       const entries = [...menu, ['help', '帮助 · 使用 Oh My Pi'], ['audit', '最近工具和审批状态'],
-        ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用'],
+        ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用和最近一次自动压缩结果'],
         ['compact', '压缩 · 使用 OMP 原生方式', '方式和摘要重点（可选）'], ['status', '体检 · 诊断模型、权限与运行时'],
         ['thinking', '推理 · 查看或更改推理强度', '模型支持的等级（可选）'], ['jobs', '任务 · 后台状态'],
         ['tree', '会话 · 历史节点'], ['branch', '会话 · 切换消息节点，不回滚文件', '节点 ID'],
@@ -214,6 +214,7 @@ export function apply(ctx, input) {
         if (inheritedFull) current.issues.push('此会话保存了全权限，已阻止自动沿用。请显式使用 --permission-mode read-only 或 workspace-write。')
         if (command === '/omp-status') {
           current.live = pool?.live(agent) ?? false
+          current.lastAutoCompaction = log?.snapshot?.lastAutoCompaction
           current.settings = effective(config, data)
           current.recovery = !current.live && recoveryNotice(log?.snapshot, policy.mode === 'read-only')
           if (current.bun && !inheritedFull) {

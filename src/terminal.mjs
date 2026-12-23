@@ -2,6 +2,7 @@ import { accessSync, constants, statSync } from 'node:fs'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import { lspBlock } from './lsp.mjs'
+import { compactionText } from './compaction.mjs'
 
 function findBun(env, configured) {
   const exe = process.platform === 'win32' ? 'bun.exe' : 'bun'
@@ -82,7 +83,7 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
   /omp-set tools.commands false  把可发现工具从 Bash 挂载改为独立声明；/omp-reset tools.commands 恢复原生默认
   /omp-skills     当前技能                  /omp-reload 刷新技能
   /omp-stats      会话统计                  /omp-todo   任务面板
-  /omp-context    上下文占用                /omp-copy   上条回答
+  /omp-context    上下文占用和最近一次自动压缩结果    /omp-copy   上条回答
   /omp-tree       历史节点                  /omp-branch ID  切换消息节点（不回滚文件）
   同一 ID 的分支共享 agent://、history://、local:// 结果；隔离请用独立工作区并新建会话。
   /omp-name 名称  查看或修改会话名          /omp-thinking 等级  推理强度
@@ -97,11 +98,13 @@ headless 无交互审批人；需要审批时默认拒绝，不自动升级权�
 export function status(config, ctx, agent) {
   const { mode } = ctx.sandboxPolicy.resolve({ session: agent.session })
   const policy = ctx.approval.overrideOf(agent.session) ?? '跟随宿主'
+  const last = compactionText(config.lastAutoCompaction)
   const model = config.model
   return [
     'Oh-My-DSH 0.6.0 · 已加载 · Oh My Pi 19.8.2',
     config.live ? '当前 SDK 引擎驻留中；切换权限或模型可能重建。' : '当前为冷启动；仅续接已保存的会话，不恢复内核变量和进程。',
     ...(config.recovery ? [config.recovery] : []),
+    ...(last ? [`最近一次自动压缩：${last}`] : []),
     ...(config.health ? [config.health] : []),
     ...(config.inherited?.length ? [`已保留此会话原有的额外审批：${config.inherited.join('、')}`] : []),
     `路由：${config.selected} · 模型：${config.source ?? (model?.provider && model.id ? `${model.provider}/${model.id}` : '未配置')} · Bun：${config.bun ? '已定位' : '未找到'}`,

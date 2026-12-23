@@ -5,6 +5,7 @@ import path from 'node:path'
 import { digest } from './journal.mjs'
 import { askUser } from './questions.mjs'
 import { forward } from './host-model.mjs'
+import { compactionText } from './compaction.mjs'
 
 const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url))
 const inherited = /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TMP|TEMP|TMPDIR|SYSTEMDRIVE|LANG|LC_ALL|TZ|ELECTRON_RUN_AS_NODE)$/i
@@ -199,6 +200,10 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
       } else if (frame.type === 'notice') {
         if (frame.event === 'recovery') progress.notice(frame.message)
         if (frame.event === 'compact') progress.notice('正在压缩上下文')
+        if (frame.event === 'auto-compact') {
+          const message = compactionText(frame.outcome)
+          if (message) progress.notice(`自动压缩：${message}`)
+        }
         if (frame.event === 'retry') progress.notice(`请求失败，正在重试 (${frame.attempt}/${frame.max})`)
       } else if (frame.type === 'failure') {
         failure = new Error(`Oh-My-DSH SDK: ${frame.error}`)
