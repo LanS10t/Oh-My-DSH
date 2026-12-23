@@ -4,6 +4,7 @@ import { configure, effective, menu, preferences } from './preferences.mjs'
 import { openSync, closeSync } from 'node:fs'
 import { ReadStream } from 'node:tty'
 import { journal } from './journal.mjs'
+import { historySettings } from './history.mjs'
 import { execute, engines } from './channel.mjs'
 import { registerDispatcher } from './dispatch.mjs'
 import { help, localAnswer, progressFor, settingsFor, status } from './terminal.mjs'
@@ -59,6 +60,7 @@ export function apply(ctx, input) {
   const profile = ctx.get('profileContext')?.name
   const base = settingsFor({ ...input, profile })
   const dispatch = registerDispatcher(ctx)
+  const sync = historySettings()
   const owned = new WeakSet()
   ctx.on('agent/status', ({ agent, status }) => {
     if (status !== 'running') return
@@ -95,6 +97,7 @@ export function apply(ctx, input) {
       if (selected === menus.has(agent)) return
       if (!selected) return menus.get(agent)()
       const entries = [...menu, ['help', '帮助 · 使用 Oh My Pi'], ['audit', '最近工具和审批状态'],
+        ['sync', '同步 Todo 和读取的图片到 DSH 历史（当前会话，默认关闭）', '先对话一轮，展开回执按提示确认；off 关闭'],
         ['tools', '工具 · 查看 OMP 当前工具与挂载命令'], ['context', '上下文 · 查看实际占用和最近一次自动压缩结果'],
         ['compact', '压缩 · 使用 OMP 原生方式', '方式和摘要重点（可选）'], ['status', '体检 · 诊断模型、权限与运行时'],
         ['thinking', '推理 · 查看或更改推理强度', '模型支持的等级（可选）'], ['jobs', '任务 · 后台状态'],
@@ -184,6 +187,12 @@ export function apply(ctx, input) {
           yield* localAnswer(await configure(ctx, agent, config, data, selection, setting, signal))
           return
         }
+        if (/^\/omp-sync(?:\s|$)/.test(command)) {
+          const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
+          const log = await journal(config, agent, policy.workspaceRoot)
+          yield* localAnswer(await sync(agent, log, command.slice('/omp-sync'.length).trim()))
+          return
+        }
         if (menu.some(([action]) => command === `/omp-${action}` || command.startsWith(`/omp-${action} `))) {
           yield* localAnswer(await configure(ctx, agent, config, data, selection, command, signal))
           return
@@ -241,7 +250,7 @@ export function apply(ctx, input) {
         await log.begin()
         const snapshot = log.snapshot
         const request = {
-          ...prompt, snapshot, model,
+          ...prompt, snapshot, model, syncHistory: log.syncHistory && !direct,
           interactive: !!pool && !!ctx.get('userQuestions') && (process.env.OHMYDSH_INTERACTIVE ?? (profile === 'web' ? '1' : '0')) === '1',
           ...(independent ? { apiKey: process.env[config.keyEnv] } : { host: config.host }),
           settings: Object.keys(data.overrides).length ? effective(config, data) : config.settings,

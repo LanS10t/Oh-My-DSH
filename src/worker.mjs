@@ -143,7 +143,8 @@ globalThis.__ohmydshDispatch = (tool, args, instance, wire) => async (...params)
       actions.delete(id)
     }
   }
-  const grant = await wait({ type: 'call', tool, wire, input: args })
+  const grant = await wait({ type: 'call', tool, wire, input: args,
+    ...((tool === 'todo' || tool === 'read') && { toolCallId: params[0] }) })
   let result, failure
   try {
     params[2]?.throwIfAborted()

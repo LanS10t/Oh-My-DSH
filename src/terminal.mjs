@@ -78,6 +78,7 @@ export const help = `Oh-My-DSH · 在 DSH 中运行 Oh My Pi
   /omp-set 键 JSON值   修改一项，如 /omp-set compaction.thresholdPercent 75
   /omp-reset 键   移除一项覆盖，恢复继承
   /omp-audit      最近 30 条工具记录，含拒绝和执行状态
+  /omp-sync       同步 Todo 和读取的图片到 DSH 历史（当前会话默认关闭；先对话一轮，展开回执确认；off 关闭）
   /omp-tools      查看实际工具、挂载命令    /omp-jobs   后台任务
   /omp-set lsp.enabled false  关闭 LSP；/omp-reset lsp.enabled 恢复。Windows rc.4 仅可查询状态。
   /omp-set tools.commands false  把可发现工具从 Bash 挂载改为独立声明；/omp-reset tools.commands 恢复原生默认

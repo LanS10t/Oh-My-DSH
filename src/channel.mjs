@@ -6,6 +6,7 @@ import { digest } from './journal.mjs'
 import { askUser } from './questions.mjs'
 import { forward } from './host-model.mjs'
 import { compactionText } from './compaction.mjs'
+import { historyBatch } from './history.mjs'
 
 const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url))
 const inherited = /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TMP|TEMP|TMPDIR|SYSTEMDRIVE|LANG|LC_ALL|TZ|ELECTRON_RUN_AS_NODE)$/i
@@ -92,7 +93,7 @@ export function engines(ctx, active) {
       return Boolean(engine?.child.stdin.writable && !engine.exited)
     },
     async acquire(agent, config, signal, policy, request) {
-      const { text, images, snapshot, ...settings } = request
+      const { text, images, snapshot, syncHistory, ...settings } = request
       const key = digest(JSON.stringify([settings, policy, config.approvalTools]))
       const previous = pool.get(agent)
       if (stopped) throw new Error('DSH SDK closed')
@@ -131,6 +132,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
   const streams = new Map()
   let denials = 0
   const controls = new Set()
+  const history = request.syncHistory ? historyBatch(agent.session, ctx.attachments, signal) : undefined
   async function start(frame) {
     const finish = progress.start(frame.tool)
     let result
@@ -155,6 +157,7 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
         }
       }, journal)
       if (result.denied) denials++
+      if (result.ok && !outcome.replacement) history?.approve(frame)
       send({ type: 'commit', id: frame.id, replacement: outcome.replacement, contexts: outcome.contexts })
       finish(result.ok, result.bytes, result.denied ? '沙箱拒绝，请检查当前目录和权限模式' : undefined)
     } catch (err) {
@@ -195,6 +198,8 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
         job.finally(() => { questions.delete(frame.id); controls.delete(job) })
       } else if (frame.type === 'withdraw') {
         questions.get(frame.id)?.abort()
+      } else if (frame.type === 'history') {
+        history?.receive(frame)
       } else if (frame.type === 'settled') {
         jobs.get(frame.id)?.resolve(frame)
       } else if (frame.type === 'notice') {
@@ -223,6 +228,13 @@ export async function* execute(ctx, agent, config, request, signal, dispatch, pr
     if (engine.error) throw new Error(`ODSH_LAUNCH：Bun 或沙箱启动失败 (${engine.error.code ?? 'unknown'})，检查 OHMYDSH_BUN 路径。`)
     if (code !== 0 || !(finished || idle)) throw new Error(`ODSH_PROFILE：沙箱未完成启动或异常退出 (${code})。检查 Bun ≥1.4.4、DSH_HOME 及工作区的私有父目录 ACL（如 mkdir 0700）。请在普通继承权限目录新建独立 profile 并重新安装，勿升权。`)
     if (denials) throw new Error(`OHMYDSH_DENIED: ${denials} 次工具请求未获准或结果被阻止；请核对 /omp-status 和已发生的操作。`)
+    if (history) {
+      try { await history.commit() }
+      catch (error) {
+        signal.throwIfAborted()
+        throw new Error('OMP 本轮已执行，但同步至 DSH 历史失败。请先用 /omp-audit 核对，不要重复操作。', { cause: error })
+      }
+    }
   } finally {
     signal.removeEventListener('abort', cancel)
     if (!finished && !idle && !engine.exited) cancel()

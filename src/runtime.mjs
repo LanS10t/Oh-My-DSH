@@ -9,6 +9,7 @@ import { cfgSkills, cfgDisabledExtensions } from '@oh-my-pi/pi-coding-agent/exte
 import { realpathSync } from 'node:fs'
 import { ModelRegistry, kNoAuth } from '@oh-my-pi/pi-coding-agent/config/model-registry'
 import { registerHost } from './provider.mjs'
+import { rootCards } from './history.mjs'
 import { SessionManager } from '@oh-my-pi/pi-coding-agent/session/session-manager'
 import { MemorySessionStorage } from '@oh-my-pi/pi-coding-agent/session/session-storage'
 import { cfgAsyncPrintWake } from '@oh-my-pi/pi-coding-agent/tools/settings'
@@ -234,9 +235,11 @@ export async function openRuntime(request, send, signal, ui, actions) {
   return {
     async turn(input, signal) {
       const stream = output(send)
+      const record = input.syncHistory && rootCards(send)
       let writes = Promise.resolve()
       const unsubscribe = session.subscribe(event => {
         stream.event(event)
+        if (record && event.type === 'message_end') record(event.message)
         if (event.type === 'message_end' && event.message.role === 'toolResult' &&
             event.message.toolName === 'eval' && !event.message.isError) kernel = true
         if (event.type === 'message_end' || event.type === 'turn_end') {
